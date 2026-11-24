@@ -1,15 +1,7 @@
-// uno.config.ts
-import { defineConfig, presetAttributify, presetUno } from 'unocss'
+import { defineConfig, presetAttributify, presetWind3 } from 'unocss'
 
 export default defineConfig({
-  // ...UnoCSS options
-  presets: [
-    presetAttributify({
-      /* preset options */
-    }),
-    presetUno(),
-    // ...custom presets
-  ],
+  presets: [presetAttributify(), presetWind3()],
   theme: {
     breakpoints: {
       sm: '640px',

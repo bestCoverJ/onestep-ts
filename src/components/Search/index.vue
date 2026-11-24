@@ -8,45 +8,46 @@
       clearable
       :loading="searchLoading"
       :options="searchOption"
-      @update:value="updateValue"
       @select="onSelect"
-      @keyup="onKeyup"
     >
     </n-auto-complete>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { getSearchSug } from '@/api/url'
-import { useDebounce } from '@/utils'
 import DateTime from '@/components/DateTime/index.vue'
+import { useDebounce } from '@/utils'
 
-const searchValue = ref<string>('')
-const searchOption = ref<Array<string>>([])
-const searchLoading = ref<boolean>(false)
-const updateValue = () => {
-  if (searchValue.value) {
-    searchLoading.value = true
-    useDebounce(() => {
-      getSearchSug(searchValue.value).then((res) => {
-        searchOption.value = [searchValue.value, ...res.s]
-        setTimeout(() => {
-          searchLoading.value = false
-        }, 200)
-      })
-    }, 500)
-  }
-}
+const searchValue = ref('')
+const searchOption = ref<string[]>([])
+const searchLoading = ref(false)
 
-const onKeyup = (e: KeyboardEvent) => {
-  if (e.key == 'Enter') {
-    updateValue()
-  }
-}
+const search = useDebounce(async (query: string, signal: AbortSignal) => {
+  const suggestions = await getSearchSug(query, signal).catch(() => [])
+  if (signal.aborted) return
+  searchOption.value = [...new Set([query, ...suggestions])]
+  searchLoading.value = false
+}, 500)
+
+watch(searchValue, (query, _previousQuery, onCleanup) => {
+  searchOption.value = query ? [query] : []
+  searchLoading.value = !!query
+  if (!query) return
+
+  const request = new AbortController()
+  search.schedule(query, request.signal)
+  onCleanup(() => {
+    search.cancel()
+    request.abort()
+  })
+})
 
 const onSelect = (value: string) => {
-  window.open(`https://www.baidu.com/s?wd=${value}`)
+  const url = new URL('https://www.baidu.com/s')
+  url.searchParams.set('wd', value)
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 </script>
 

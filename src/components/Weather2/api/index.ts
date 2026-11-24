@@ -1,6 +1,6 @@
-import { jsonp, get } from '@/api/axios'
-import { iWeatherP } from '../interface'
+import { get } from '@/api/axios'
+import type { iWeatherP, iWeatherR } from '../interface'
 
 export function getWeather(params: iWeatherP) {
-  return get('https://api.seniverse.com/v3/weather/now.json', params)
+  return get<iWeatherR>('https://api.seniverse.com/v3/weather/now.json', params)
 }

@@ -45,6 +45,7 @@ import { onMounted, computed, ref } from 'vue'
 import { iHitokotoP, iHitokoto } from './interface'
 import { RefreshSharp } from '@vicons/material'
 import dayjs from 'dayjs'
+import { useMessage } from 'naive-ui'
 
 const params = computed<iHitokotoP>(() => {
   return {
@@ -54,19 +55,23 @@ const params = computed<iHitokotoP>(() => {
 const hitokoto = ref<iHitokoto | null>(null)
 
 const loading = ref(false)
-const getData = () => {
+const message = useMessage()
+
+const getData = async () => {
+  if (loading.value) return
   loading.value = true
-  getHitokoto(params.value).then((res: iHitokoto) => {
+  try {
     const result = {
-      ...res,
-      tm: dayjs().format('YYYY:MM:DD HH')
+      ...await getHitokoto(params.value),
+      tm: dayjs().format('YYYY:MM:DD HH'),
     }
     hitokoto.value = result
     localStorage.setItem('hitokoto', JSON.stringify(result))
-    setTimeout(() => {
-      loading.value = false
-    }, 200)
-  })
+  } catch {
+    message.warning('获取一言失败')
+  } finally {
+    loading.value = false
+  }
 }
 // 一言数据缓存
 const cacheHitokoto = () => {

@@ -5,7 +5,7 @@ export interface iHitokotoP {
   min_length?: number // 最小长度
   encode?: string // 返回结果编码
   charset?: string // 字符集
-  callback?: Function // 调用的异步函数
+  callback?: string // JSONP 回调函数名
   select?: string // 选择器。配合 encode=js 使用
 }
 

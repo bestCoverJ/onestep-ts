@@ -111,8 +111,9 @@ const getWeatherByLocation = () => {
   loading.value = true
   getWeather(weatherP.value)
     .then((res: iWeatherR) => {
-      weather.value = res.results[0]
+      weather.value = res.results[0] ?? null
     })
+    .catch(() => NMessage.warning('获取天气信息失败'))
     .finally(() => {
       loading.value = false
     })

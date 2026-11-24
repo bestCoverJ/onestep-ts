@@ -1,7 +1,6 @@
-import { jsonp, get } from '@/api/axios'
-import { iHitokotoP } from '../interface'
+import { get } from '@/api/axios'
+import type { iHitokoto, iHitokotoP } from '../interface'
 
-// 获取一言信息
 export function getHitokoto(params: iHitokotoP) {
-  return get('https://v1.hitokoto.cn/', params)
+  return get<iHitokoto>('https://v1.hitokoto.cn/', params)
 }

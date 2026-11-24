@@ -1,15 +1,18 @@
-// 防抖函数
-const useDebounce = (fn: () => void, delay: number = 200) => {
-  let timer: null | NodeJS.Timeout = null
-  if (timer) {
-    clearTimeout(timer)
+export function useDebounce<Args extends unknown[]>(callback: (...args: Args) => void, delay = 200) {
+  let timer: number | undefined
+
+  function cancel() {
+    window.clearTimeout(timer)
+    timer = undefined
   }
-  timer = setTimeout(() => {
-    fn()
-  }, delay)
 
-}
+  function schedule(...args: Args) {
+    cancel()
+    timer = window.setTimeout(() => {
+      timer = undefined
+      callback(...args)
+    }, delay)
+  }
 
-export {
-  useDebounce
+  return { schedule, cancel }
 }

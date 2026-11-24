@@ -1,0 +1,20 @@
+{
+  "storageKey": "links",
+  "cases": [
+    {
+      "id": "valid",
+      "value": "[{\"name\":\"MDN\",\"url\":\"https://developer.mozilla.org/\",\"icon\":\"\"},{\"name\":\"Vue\",\"url\":\"https://vuejs.org/\"}]",
+      "expected": "migrate"
+    },
+    {
+      "id": "missing-required-field",
+      "value": "[{\"name\":\"缺少网址\"}]",
+      "expected": "retain-original"
+    },
+    {
+      "id": "malformed-json",
+      "value": "[{\"name\":\"格式损坏\",\"url\":\"https://example.com/\"}",
+      "expected": "retain-original"
+    }
+  ]
+}
