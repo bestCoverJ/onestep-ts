@@ -1,0 +1,32 @@
+.bookmark-list-page .bookmark-search { width: 100%; }
+.bookmark-search .workspace-field, .market-search .workspace-field { min-height: 44px; width: 100%; }
+.bookmark-list-page .app-content-heading { flex-wrap: wrap; }
+.bookmark-list-page .app-content-heading .primary-button { min-height: 44px; }
+.bookmark-row { min-height: 58px; }
+.bookmark-row:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.bookmark-more { min-width: 44px; min-height: 44px; flex-shrink: 0; }
+.bookmark-more:focus-visible, .bookmark-link:focus-visible { outline-offset: 1px; }
+.bookmark-menu { min-width: 178px; border-radius: 12px; }
+.bookmark-menu-chevron { margin-inline-start: auto; }
+.bookmark-editor { width: min(510px, calc(100vw - 26px)); }
+.bookmark-editor, .bookmark-delete { max-height: calc(100dvh - 30px); overflow: auto; }
+.bookmark-editor .bookmark-form { background: transparent; padding: 0; border: 0; }
+.bookmark-editor .dialog-actions > button, .bookmark-delete .dialog-actions > button { min-height: 44px; }
+.confirm-dialog .error-note { color: var(--danger); }
+.bookmark-action-sheet {
+  inset: auto 14px max(12px, env(safe-area-inset-bottom)) 14px; width: min(100% - 28px, 470px);
+  margin-inline: auto; transform: none; border-radius: 23px;
+  padding: 12px; max-height: calc(100dvh - 32px); overflow: auto;
+}
+.bookmark-action-sheet h2 { margin: 2px 7px 8px; overflow-wrap: anywhere; }
+.bookmark-action-sheet button {
+  display: flex; align-items: center; gap: 9px; border: 0; border-radius: 9px;
+  background: transparent; padding: 6px 8px; width: 100%; min-height: 44px; text-align: start;
+}
+.bookmark-action-sheet button:hover { background: var(--hover); }
+.bookmark-action-sheet .sheet-danger { color: var(--danger); }
+.bookmark-action-sheet .sheet-cancel { margin-top: 4px; justify-content: center; background: var(--row); }
+@media (max-width: 47.9375rem) {
+  .bookmark-link { -webkit-touch-callout: none; }
+  .bookmark-editor, .bookmark-delete { padding: 16px; }
+}

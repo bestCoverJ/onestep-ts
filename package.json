@@ -11,6 +11,7 @@
     "dev": "vite",
     "lint": "eslint src vite.config.ts uno.config.ts eslint.config.mjs",
     "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -18,16 +19,20 @@
     "@vueuse/core": "10.11.1",
     "axios": "1.21.1",
     "dayjs": "1.11.23",
+    "json5": "2.2.3",
     "lucide-vue-next": "0.503.0",
     "naive-ui": "2.45.3",
     "pinia": "4.1.0",
     "qweather-icons": "1.8.0",
+    "reka-ui": "2.11.0",
+    "semver": "7.8.6",
     "vue": "3.5.46",
     "vue-router": "5.5.1"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
+    "@types/semver": "7.8.0",
     "@vicons/antd": "0.13.0",
     "@vicons/material": "0.12.0",
     "@vitejs/plugin-basic-ssl": "2.3.0",
@@ -35,6 +40,7 @@
     "autoprefixer": "10.7.0",
     "eslint": "10.15.0",
     "eslint-plugin-vue": "10.12.1",
+    "fake-indexeddb": "6.2.8",
     "globals": "17.14.0",
     "prettier": "3.10.1",
     "sass": "1.108.2",
@@ -45,6 +51,7 @@
     "unplugin-vue-components": "32.1.0",
     "vfonts": "0.0.3",
     "vite": "8.3.8",
+    "vitest": "5.1.1",
     "vue-eslint-parser": "10.4.2",
     "vue-tsc": "3.3.14"
   }

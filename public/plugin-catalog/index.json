@@ -1,0 +1,11 @@
+[
+  {
+    "id": "dev.coverj.onestep-docs",
+    "name": "开发文档",
+    "version": "1.0.0",
+    "description": "从一个可固定的示例了解 OneStep 插件包。",
+    "publisher": "OneStep",
+    "package": "onestep-dev-docs.onestep.zip",
+    "sha256": "3a73d8c7812398189c0a475f24d05bebc9b57d2ec0d54955957f6f61e5819cab"
+  }
+]

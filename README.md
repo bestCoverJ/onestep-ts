@@ -26,4 +26,5 @@ npm run preview
 
 - [首期改造与迁移计划](docs/onestep-v2-migration-plan.md)
 - [界面设计](docs/onestep-v2-ui-design.md)
+- [OneStep V2 UI 开发指南](docs/onestep-v2-ui-development.md)
 - [OpenSpec 实施任务](openspec/changes/rebuild-onestep-launcher/tasks.md)

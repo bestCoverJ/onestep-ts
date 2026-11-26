@@ -3,5 +3,5 @@ schema: spec-driven
 context: |
   OneStep 是静态部署的浏览器起始页，本仓库的首期改造基线是 master 上的 777faee。
   已确认 Vue 3.5、Vue Router 5 手写 Hash 路由、Pinia 4、Vite 8、Bun 安装和 Node 24 LTS 构建。
-  首期交付 Web 版。默认页面为启动器，系统插件随应用打包，开放插件以声明式 plugin.json5 接入。
-  开发文档位于 docs/onestep-v2-migration-plan.md 和 docs/onestep-v2-ui-design.md。
+  首期交付 Web 版。默认进入桌面，从 Dock 打开全部程序或系统设置。系统插件随应用打包，开放插件以声明式 plugin.json5 接入。
+  开发文档位于 docs/onestep-v2-migration-plan.md、docs/onestep-v2-ui-design.md 和 docs/onestep-v2-ui-development.md。

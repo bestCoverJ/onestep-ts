@@ -1,0 +1,135 @@
+.workspace {
+  --motion-enter: cubic-bezier(.16, 1, .3, 1);
+  --motion-exit: cubic-bezier(.4, 0, .7, .24);
+  --motion-spring: var(--motion-enter);
+  --motion-spring-time: 300ms;
+  --motion-fast: 140ms;
+  --motion-panel: 220ms;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  .workspace {
+    /* Motion spring(.18, .08), sampled for use by CSS and Web Animations. */
+    --motion-spring: linear(0, .2626, .6067, .8245, .9324, .9781, .9946, .9996, 1, 1);
+  }
+}
+
+.window-layer { isolation: isolate; z-index: 1; }
+.launcher { z-index: 2; }
+.content-navigation[data-layout="single"] { overflow: clip; }
+.content-navigation[data-layout="single"] > :is(.content-rail, .content-detail) { grid-area: 1 / 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .launcher-surface-enter-active, .overview-surface-enter-active, .window-surface-enter-active {
+    transition: opacity var(--motion-fast) var(--motion-enter),
+      translate var(--motion-spring-time) var(--motion-spring), scale var(--motion-spring-time) var(--motion-spring);
+  }
+  .launcher-surface-leave-active, .overview-surface-leave-active, .window-surface-leave-active {
+    transition: opacity var(--motion-fast) var(--motion-exit),
+      translate 180ms var(--motion-exit), scale 180ms var(--motion-exit);
+    pointer-events: none;
+  }
+
+  .launcher { transform-origin: 50% 90%; }
+  .launcher-surface-enter-from { opacity: 0; translate: 0 16px; scale: .97; }
+  .launcher-surface-leave-to { opacity: 0; translate: 0 10px; scale: .985; }
+  .window-surface-enter-from { opacity: 0; translate: 0 16px; scale: .97; }
+  .window-surface-leave-to { opacity: 0; translate: 0 8px; scale: .985; }
+  .window-surface-leave-to[data-minimized="true"] {
+    transform-origin: 50% 100%;
+    translate: 0 min(7dvh, 62px);
+    scale: .88;
+  }
+  .overview-surface-enter-from { opacity: 0; translate: 0 14px; scale: .985; }
+  .overview-surface-leave-to { opacity: 0; translate: 0 9px; scale: .99; }
+  .workspace::before {
+    transition: opacity 180ms var(--motion-exit), visibility 0s 180ms;
+  }
+  .workspace[data-overview="true"]::before {
+    transition: opacity var(--motion-panel) var(--motion-enter), visibility 0s;
+  }
+
+  .content-navigation[data-layout="single"] > :is(.content-rail-enter-active, .content-detail-enter-active) {
+    z-index: 1;
+    transition: translate var(--motion-panel) var(--motion-enter), opacity var(--motion-fast) var(--motion-enter);
+  }
+  .content-navigation[data-layout="single"] > :is(.content-rail-leave-active, .content-detail-leave-active) {
+    pointer-events: none;
+    transition: translate 160ms var(--motion-exit), opacity var(--motion-fast) var(--motion-exit);
+  }
+  .content-rail-enter-from, .content-rail-leave-to { opacity: 0; translate: -14px 0; }
+  .content-detail-enter-from, .content-detail-leave-to { opacity: 0; translate: 17px 0; }
+
+  .task-overview { --task-travel: 24px; }
+  .task-overview[data-task-direction="previous"] { --task-travel: -24px; }
+  .task-preview-scene-enter-active {
+    transition: translate var(--motion-panel) var(--motion-enter), opacity var(--motion-fast) var(--motion-enter);
+  }
+  .task-preview-scene-leave-active {
+    transition: translate 160ms var(--motion-exit), opacity var(--motion-fast) var(--motion-exit);
+  }
+  .task-preview-scene-enter-from { opacity: 0; translate: var(--task-travel); }
+  .task-preview-scene-leave-to { opacity: 0; translate: calc(-1 * var(--task-travel)); }
+  .desktop-page-enter-active { transition: translate 190ms var(--motion-enter), opacity var(--motion-fast) var(--motion-enter); }
+  .desktop-page-enter-from { opacity: 0; translate: 0 6px; }
+
+  .dialog-overlay[data-state="open"] { animation: scrim-in var(--motion-panel) var(--motion-enter) both; }
+  .dialog-overlay[data-state="closed"] {
+    animation: scrim-out var(--motion-fast) var(--motion-exit) both;
+    pointer-events: none;
+  }
+  @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes scrim-out { from { opacity: 1; } to { opacity: 0; } }
+
+  .confirm-dialog {
+    --panel-start-x: 0px;
+    --panel-start-y: 12px;
+    --panel-start-scale: .98;
+  }
+  .confirm-dialog.desktop-panel { --panel-start-x: 20px; --panel-start-y: 0px; --panel-start-scale: 1; }
+  .confirm-dialog.bookmark-action-sheet { --panel-start-y: 24px; --panel-start-scale: 1; }
+  .confirm-dialog[data-state="open"] {
+    animation: panel-in var(--motion-panel) var(--motion-enter) both;
+  }
+  .confirm-dialog[data-state="closed"] {
+    animation: panel-out 155ms var(--motion-exit) both;
+    pointer-events: none;
+  }
+  @keyframes panel-in {
+    from { opacity: 0; translate: var(--panel-start-x) var(--panel-start-y); scale: var(--panel-start-scale); }
+    to { opacity: 1; translate: 0 0; scale: 1; }
+  }
+  @keyframes panel-out {
+    from { opacity: 1; translate: 0 0; scale: 1; }
+    to { opacity: 0; translate: calc(var(--panel-start-x) * .65) calc(var(--panel-start-y) * .65); scale: var(--panel-start-scale); }
+  }
+
+  .os-menu {
+    transform-origin: var(--reka-dropdown-menu-content-transform-origin,
+      var(--reka-context-menu-content-transform-origin, center top));
+  }
+  .os-menu[data-state="open"] { animation: menu-in var(--motion-fast) var(--motion-enter) both; }
+  .os-menu[data-state="closed"] { animation: menu-out 100ms var(--motion-exit) both; pointer-events: none; }
+  @keyframes menu-in { from { opacity: 0; scale: .965; } to { opacity: 1; scale: 1; } }
+  @keyframes menu-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: .98; } }
+
+  :is(.dock-entry, .tile-open, .desktop-shortcut) .app-icon {
+    transition: scale 170ms var(--motion-enter);
+  }
+  :is(.dock-entry, .tile-open, .desktop-item-control):active .app-icon { scale: .93; }
+  @media (hover: hover) {
+    .dock-entry:hover:not(:active) .app-icon { scale: 1.055; }
+  }
+  .dock-indicator { transition: width 170ms var(--motion-enter), opacity var(--motion-fast) var(--motion-enter); }
+  :is(.content-nav-item, .task-control, .dock-entry) {
+    transition: background-color var(--motion-fast) var(--motion-enter), color var(--motion-fast) var(--motion-enter);
+  }
+
+  @media (max-width: 47.9375rem) {
+    .launcher { transform-origin: bottom center; }
+    .launcher-surface-enter-from { translate: 0 28px; scale: 1; }
+    .launcher-surface-leave-to { translate: 0 20px; scale: 1; }
+    .window-surface-enter-from { translate: 0 18px; scale: .99; }
+    .confirm-dialog.desktop-panel { --panel-start-x: 0px; --panel-start-y: 26px; }
+  }
+}
