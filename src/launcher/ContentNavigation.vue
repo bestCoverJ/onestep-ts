@@ -4,7 +4,7 @@ import { ChevronLeft } from 'lucide-vue-next'
 import { compactWindowKey } from './contract'
 import './content-navigation.css'
 
-defineProps<{ label: string; backLabel: string }>()
+defineProps<{ label: string; backLabel: string; hideBack?: boolean }>()
 const emit = defineEmits<{ 'detail-visible': [visible: boolean] }>()
 const detail = defineModel<boolean>('detail', { default: false })
 const compact = inject(compactWindowKey, ref(false))
@@ -92,7 +92,7 @@ defineExpose({ open, focusHeading, readPageScroll, setPageScroll })
     </Transition>
     <Transition name="content-detail" :css="!split">
       <section v-show="showPage" class="content-detail" :inert="!showPage">
-        <button v-if="!split" type="button" class="content-back secondary-button" @click="back">
+        <button v-if="!split && !hideBack" type="button" class="content-back secondary-button" @click="back">
           <ChevronLeft :size="18" aria-hidden="true" /> {{ backLabel }}
         </button>
         <div ref="page" class="content-page" @scroll="showPage && (pageScroll = ($event.currentTarget as HTMLElement).scrollTop)">

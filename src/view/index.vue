@@ -325,7 +325,7 @@ function minimizeWindow(key: SurfaceKey) {
     @keydown.esc="escapeWorkspace">
     <div ref="stage" class="workspace-stage">
       <DesktopWorkspace ref="desktop" :shown="!overviewOpen" :compact="compact"
-        :visible="!workspace.launcherFront && !overviewOpen && !workspace.activeKey"
+        :interactive="!workspace.launcherFront && !overviewOpen && !workspace.activeKey"
         @find="showLauncher" @editing="editingDesktop = $event" />
 
       <Transition name="launcher-surface" @before-leave="deactivateSurface">

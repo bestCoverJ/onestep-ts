@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, inject, nextTick, provide, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, ChevronRight, Database, LayoutGrid, Monitor, Paintbrush, Puzzle, X } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, LayoutGrid, Monitor, Paintbrush, Puzzle, X } from 'lucide-vue-next'
 import AppIcon from './AppIcon.vue'
 import ContentNavigation from './ContentNavigation.vue'
 import WidgetLibrary from './WidgetLibrary.vue'
@@ -31,7 +31,8 @@ const visible = useSurfaceVisibility()
 provide(surfaceVisibility, computed(() => visible.value && detailVisible.value))
 const section = ref<SettingsSection>('appearance')
 const pluginTarget = ref<string>()
-const pluginHeading = ref<HTMLElement>()
+const pluginList = ref<HTMLUListElement>()
+let pluginListScroll = 0
 const categoryQuery = ref('')
 const categories = [
   { id: 'appearance', icon: Paintbrush, color: '#7968a8' },
@@ -86,23 +87,37 @@ watch(() => workspace.settingsTarget, (target) => {
   if (!target) return
   section.value = target.section
   pluginTarget.value = target.pluginId
+  pluginListScroll = 0
   error.value = ''
   saved.value = ''
   detail.value = true
-  void nextTick(() => {
-    navigation.value?.open(undefined, true)
-    if (target.pluginId) focusPlugin()
-  })
+  void nextTick(() => navigation.value?.open(undefined, true))
 }, { immediate: true })
 
-function focusPlugin() {
+function openPlugin(id: string) {
+  pluginListScroll = navigation.value?.readPageScroll() ?? 0
+  pluginTarget.value = id
+  navigation.value?.setPageScroll(0)
+  navigation.value?.focusHeading()
+}
+
+function backToPlugins() {
+  const previous = pluginTarget.value
+  pluginTarget.value = undefined
   void nextTick(() => {
-    pluginHeading.value?.scrollIntoView({ block: 'nearest' })
-    pluginHeading.value?.focus({ preventScroll: true })
+    navigation.value?.setPageScroll(pluginListScroll)
+    const trigger = Array.from(pluginList.value?.querySelectorAll<HTMLButtonElement>('[data-plugin-settings]') ?? [])
+      .find((button) => button.dataset.pluginSettings === previous)
+    if (trigger) trigger.focus({ preventScroll: true })
+    else navigation.value?.focusHeading()
   })
 }
 
 function choose(id: SettingsSection, event: MouseEvent) {
+  if (id === 'plugins' && section.value === id && pluginTarget.value) {
+    backToPlugins()
+    return
+  }
   const changed = section.value !== id
   section.value = id
   if (changed) pluginTarget.value = undefined
@@ -135,7 +150,6 @@ async function switchPlugin(id: string, name: string) {
     error.value = issue instanceof Error ? issue.message : '无法改变插件状态，请重试。'
   } finally {
     pending.value = ''
-    if (pluginTarget.value === id) focusPlugin()
   }
 }
 
@@ -152,6 +166,7 @@ async function unpinBookmark(id: string) {
 
 <template>
   <ContentNavigation ref="navigation" v-model:detail="detail" label="系统设置分类" back-label="返回设置分类"
+    :hide-back="section === 'plugins' && !!pluginTarget"
     @detail-visible="detailVisible = $event">
     <template #navigation="{ split }">
       <h3 v-if="!split">系统设置</h3>
@@ -172,7 +187,11 @@ async function unpinBookmark(id: string) {
     </template>
 
     <div class="settings-main">
-      <h3 data-content-heading tabindex="-1">{{ settingsSections[section] }}</h3>
+      <button v-if="section === 'plugins' && pluginTarget" class="secondary-button settings-plugin-back"
+        type="button" @click="backToPlugins"><ChevronLeft :size="18" aria-hidden="true" /> 返回插件</button>
+      <h3 id="settings-page-heading" :key="pluginTarget ?? section" data-content-heading tabindex="-1">
+        {{ pluginTarget ? (selectedPlugin ? selectedPlugin.pluginName + '设置' : '插件设置') : settingsSections[section] }}
+      </h3>
       <p v-if="error" class="error-note" role="alert">{{ error }}</p>
       <p v-if="saved" class="workspace-note" role="status">{{ saved }}</p>
       <template v-if="section === 'appearance'">
@@ -243,8 +262,7 @@ async function unpinBookmark(id: string) {
           type="button" @click="openEntry?.(bookmarkKey, $event.currentTarget as HTMLElement)">打开收藏夹</button>
       </template>
       <template v-else-if="section === 'plugins'">
-        <section v-if="selectedPlugin" class="plugin-preview settings-plugin-details" aria-labelledby="plugin-details-heading">
-          <h4 id="plugin-details-heading" ref="pluginHeading" tabindex="-1">{{ selectedPlugin.pluginName }}设置</h4>
+        <section v-if="selectedPlugin" class="settings-plugin-details" aria-labelledby="settings-page-heading">
           <SystemPluginPreferences v-if="!selectedInstallation" :key="selectedPlugin.pluginId" :plugin-id="selectedPlugin.pluginId" />
           <template v-else>
             <p class="workspace-note">{{ selectedInstallation.source === 'catalog' ? '精选目录' : '本地导入' }}
@@ -263,16 +281,16 @@ async function unpinBookmark(id: string) {
           </div>
         </section>
         <p v-else-if="pluginTarget" class="workspace-note" role="status">此插件当前不可用。</p>
-        <ul class="app-list">
-          <li v-for="app in plugins" :key="app.pluginId" class="app-list-row"
-            :class="{ 'settings-plugin-target': app.pluginId === pluginTarget }">
+        <template v-else>
+        <ul ref="pluginList" class="app-list">
+          <li v-for="app in plugins" :key="app.pluginId" class="app-list-row">
             <AppIcon :icon="app.icon" :art="app.art" />
             <div class="row-copy"><strong>{{ app.pluginName }}</strong>
               <span>{{ available.has(app.pluginId) ? '已启用' : '已停用' }}</span>
             </div>
             <div class="plugin-actions">
               <button class="secondary-button" type="button" :aria-label="app.pluginName + '设置'"
-                :aria-pressed="app.pluginId === pluginTarget" @click="pluginTarget = app.pluginId; focusPlugin()">设置</button>
+                :data-plugin-settings="app.pluginId" @click="openPlugin(app.pluginId)">设置</button>
               <button class="secondary-button" type="button" :disabled="!!pending"
                 :aria-label="(available.has(app.pluginId) ? '停用' : '启用') + app.pluginName"
                 @click="switchPlugin(app.pluginId, app.pluginName)">{{ available.has(app.pluginId) ? '停用' : '启用' }}</button>
@@ -281,6 +299,7 @@ async function unpinBookmark(id: string) {
         </ul>
         <button class="secondary-button settings-shortcut" type="button"
           @click="openInstalledPlugins?.(undefined, $event.currentTarget as HTMLElement)">市场已安装插件</button>
+        </template>
       </template>
       <template v-else-if="section === 'widgets'">
         <WidgetLibrary heading :pages="desktop.pages" :page-id="desktop.activePageId" :busy="widgetBusy" @add="addWidget" />

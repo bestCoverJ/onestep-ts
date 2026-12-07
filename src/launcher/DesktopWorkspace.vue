@@ -21,9 +21,10 @@ import { useWorkspace } from './workspace'
 import { useBookmarks } from '@/plugins/bookmarkStore'
 import './desktop.css'
 
-const props = defineProps<{ visible: boolean; shown: boolean; compact: boolean }>()
+const props = defineProps<{ interactive: boolean; shown: boolean; compact: boolean }>()
 const emit = defineEmits<{ editing: [active: boolean]; find: [event: MouseEvent] }>()
 const workspace = useWorkspace()
+const desktopVisible = computed(() => props.shown && !workspace.launcherFront)
 const bookmarks = useBookmarks()
 const openEntry = inject(openEntryKey)
 const viewport = computed(() => props.compact ? 'mobile' : 'desktop')
@@ -50,7 +51,7 @@ const page = computed(() => scene.value.pages.find(({ id }) => id === scene.valu
 const pageIndex = computed(() => scene.value.pages.indexOf(page.value))
 const appByKey = computed(() => new Map(workspace.allApps.map((app) => [app.key, app])))
 const widgetByKey = computed(() => new Map(workspace.allWidgets.map((widget) => [widget.key, widget])))
-watch([page, () => props.visible], () => { contextItem.value = undefined })
+watch([page, () => props.interactive], () => { contextItem.value = undefined })
 
 function available(item: DesktopItem) {
   if (item.kind === 'widget') return workspace.availableWidgets.some(({ key }) => key === item.key)
@@ -285,7 +286,7 @@ function pressItem(item: DesktopItem, event: MouseEvent) {
 }
 
 function toggleContext(item: DesktopItem, open: boolean) {
-  if (open && props.visible && !draft.value) contextItem.value = item.id
+  if (open && props.interactive && !draft.value) contextItem.value = item.id
   else if (contextItem.value === item.id) contextItem.value = undefined
 }
 
@@ -334,8 +335,8 @@ async function undoRemoval() {
 </script>
 
 <template>
-  <section v-show="!workspace.launcherFront && shown" class="desktop desktop-workspace" aria-label="桌面"
-    :data-editing="!!draft" :data-compact="compact" :inert="!visible">
+  <section v-show="desktopVisible" class="desktop desktop-workspace" aria-label="桌面"
+    :data-editing="!!draft" :data-compact="compact" :inert="!interactive">
     <header v-if="draft" class="desktop-editbar">
       <strong>编辑桌面</strong>
       <div class="desktop-edit-actions">
@@ -367,7 +368,7 @@ async function undoRemoval() {
                     :tabindex="moving ? -1 : undefined" :disabled="!!moving"
                     @click="pressItem(item, $event)">
                     <DesktopWidget v-if="item.kind === 'widget'" :entry="item.key" :size="item.size"
-                      :options="item.options" :visible="visible && !panel && available(item)" />
+                      :options="item.options" :visible="desktopVisible && available(item)" />
                     <span v-else class="desktop-shortcut">
                       <AppIcon v-if="item.kind === 'entry' && appByKey.get(item.key as SurfaceKey)"
                         :icon="appByKey.get(item.key as SurfaceKey)!.icon" :art="appByKey.get(item.key as SurfaceKey)!.art" />
@@ -425,10 +426,10 @@ async function undoRemoval() {
     </footer>
   </section>
 
-  <DialogRoot :open="!!panel && visible" @update:open="(value) => { if (!value) panel = undefined }">
+  <DialogRoot :open="!!panel && interactive" @update:open="(value) => { if (!value) panel = undefined }">
     <DialogPortal to="#workspace-portals">
       <DialogOverlay class="dialog-overlay desktop-panel-overlay" />
-      <DialogContent class="confirm-dialog desktop-panel" :data-panel="renderedPanel" :inert="!panel || !visible"
+      <DialogContent class="confirm-dialog desktop-panel" :data-panel="renderedPanel" :inert="!panel || !interactive"
         :aria-describedby="undefined"
         @close-auto-focus.prevent="() => { if (!moving) editorButton?.focus({ preventScroll: true }) }">
         <header class="desktop-panel-header">
@@ -436,7 +437,7 @@ async function undoRemoval() {
           <DialogClose as-child><button class="icon-button" type="button" aria-label="关闭面板"><X :size="20" /></button></DialogClose>
         </header>
         <WidgetLibrary v-if="renderedPanel === 'widgets'" :pages="scene.pages" :page-id="page.id"
-          :active="panel === 'widgets' && visible" @add="addWidget" />
+          :active="panel === 'widgets' && interactive" @add="addWidget" />
         <div v-else-if="renderedPanel === 'shortcuts'" class="desktop-shortcut-list">
           <button v-for="app in workspace.availableApps" :key="app.key" class="secondary-button" type="button" @click="addShortcut(app.key)">
             <AppIcon :icon="app.icon" :art="app.art" /> {{ app.label }}

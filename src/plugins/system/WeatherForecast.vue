@@ -5,7 +5,7 @@ import type { WeatherSettings } from '../settings'
 import type { WeatherForecast } from './weather'
 import './weather.css'
 
-const props = defineProps<{ label: string; forecast: WeatherForecast; unit: WeatherSettings['unit']; detailed?: boolean; stale?: boolean }>()
+const props = defineProps<{ label?: string; forecast: WeatherForecast; unit: WeatherSettings['unit']; detailed?: boolean; stale?: boolean }>()
 const icons = { sun: Sun, night: MoonStar, cloud: Cloud, rain: CloudRain, snow: CloudSnow, fog: CloudFog, storm: CloudLightning }
 const today = computed(() => props.forecast.daily[0])
 const range = computed(() => {
@@ -23,7 +23,7 @@ const temperature = (value: number) => Math.round(props.unit === 'fahrenheit' ? 
   <div class="weather-forecast" :class="{ 'weather-forecast--detail': detailed }" :data-sky="forecast.now.sky">
     <div class="weather-current">
       <div class="weather-reading">
-        <span class="weather-place" :title="label">{{ label }}</span>
+        <span v-if="label" class="weather-place" :title="label">{{ label }}</span>
         <strong class="weather-temperature">{{ temperature(forecast.now.temperature) }}</strong>
       </div>
       <div class="weather-condition">
