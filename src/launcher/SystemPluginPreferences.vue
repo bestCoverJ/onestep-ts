@@ -5,15 +5,14 @@ import SearchPreferenceFields from '@/plugins/system/SearchPreferenceFields.vue'
 import { useSystemSettings } from '@/plugins/system/useSystemSettings'
 
 defineProps<{ pluginId: string }>()
-const WeatherCityFields = defineAsyncComponent(() => import('@/plugins/system/WeatherCityFields.vue'))
+const WeatherPreferences = defineAsyncComponent(() => import('@/plugins/system/WeatherPreferences.vue'))
 const HistoryRecording = defineAsyncComponent(() => import('@/plugins/system/HistoryRecording.vue'))
 const { settings, ready, error, change } = useSystemSettings()
 </script>
 
 <template>
   <div class="plugin-preference-fields">
-    <WeatherCityFields v-if="pluginId === 'onestep.weather'" :city="settings.city" :ready="ready"
-      @change="change('city', $event)" />
+    <WeatherPreferences v-if="pluginId === 'onestep.weather'" />
     <ClockFormatField v-else-if="pluginId === 'onestep.clock'" :hour12="settings.clock12" :ready="ready"
       @change="change('clock12', $event)" />
     <template v-else-if="pluginId === 'onestep.search'">

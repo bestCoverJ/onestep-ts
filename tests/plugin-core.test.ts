@@ -11,13 +11,53 @@ import { getBookmarks, migrateBookmarks, migrationKey, updateBookmarks } from '.
 import { getResult, readRecord, transact } from '../src/plugins/database'
 import { clearHistory, getHistory, recordHistory, recordOpen } from '../src/plugins/history'
 import { createBackup, readBackup, restoreBackup } from '../src/plugins/backup'
-import { getSettings, setSetting } from '../src/plugins/settings'
+import { cityKey, commonCities, currentLocation, getSettings, setSetting, updateWeatherSettings, validateSettings } from '../src/plugins/settings'
+import { parseForecast } from '../src/plugins/system/weather'
 import { layoutKey, useWorkspace, validatePreferences } from '../src/launcher/workspace'
 import { cloneDesktop, emptyDesktop, fitsDesktop, placeDesktopItem, validateDesktop } from '../src/launcher/desktopLayout'
 import { bookmarkKey as collectionApp, marketKey } from '../src/launcher/registry'
 import { isUpwardGesture } from '../src/launcher/taskGesture'
 
 const pluginFile = 'example.onestep.zip'
+
+describe('weather preferences and forecast', () => {
+  beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('uses current location for new and migrated settings, retaining explicitly saved cities', async () => {
+    expect((await getSettings()).weather).toEqual({ defaultLocation: currentLocation, locations: [], unit: 'celsius' })
+    const legacy = { clock12: true, suggestions: false, searchEngine: 'bing' }
+    expect(validateSettings({ ...legacy, city: commonCities[0] }).weather.locations).toEqual([])
+    expect(validateSettings({ ...legacy, city: { ...commonCities[1], label: '附近天气' } }).weather.locations).toEqual([])
+    expect(validateSettings({ ...legacy, city: commonCities[1] }).weather).toEqual({
+      defaultLocation: currentLocation, locations: [commonCities[1]], unit: 'celsius',
+    })
+  })
+
+  it('keeps concurrent additions and falls back to current location when the default is removed', async () => {
+    const [shanghai, guangzhou] = commonCities.slice(1, 3)
+    await Promise.all([shanghai, guangzhou].map((city) =>
+      updateWeatherSettings((settings) => ({ ...settings, locations: [...settings.locations, city] }))))
+    await updateWeatherSettings((settings) => ({ ...settings, defaultLocation: cityKey(shanghai), unit: 'fahrenheit' }))
+    expect((await getSettings()).weather).toEqual({
+      locations: [shanghai, guangzhou], defaultLocation: cityKey(shanghai), unit: 'fahrenheit',
+    })
+    await updateWeatherSettings((settings) => ({ ...settings, locations: [guangzhou] }))
+    expect((await getSettings()).weather.defaultLocation).toBe(currentLocation)
+  })
+
+  it('preserves zero temperatures, night conditions and only usable forecast entries', () => {
+    const forecast = parseForecast({
+      current: { time: '2026-12-07T19:15', temperature_2m: 0, apparent_temperature: -2, weather_code: 0, is_day: 0 },
+      hourly: { time: ['2026-12-07T18:00', '2026-12-07T19:00', '2026-12-07T20:00'],
+        temperature_2m: [1, 0, null], weather_code: [0, 0, 61], is_day: [0, 0, 0] },
+      daily: { time: ['2026-12-07', '2026-12-08'], temperature_2m_min: [-4, null], temperature_2m_max: [6, 7], weather_code: [0, 61] },
+    })
+    expect(forecast.now).toMatchObject({ temperature: 0, feelsLike: -2, sky: 'night' })
+    expect(forecast.hourly).toEqual([{ time: '2026-12-07T19:00', temperature: 0, sky: 'night', label: '晴夜' }])
+    expect(forecast.daily).toMatchObject([{ date: '2026-12-07', low: -4, high: 6 }])
+  })
+})
 const docs = await readFile(new URL('../docs/examples/developer-docs/plugin.json5', import.meta.url), 'utf8')
 function zip(entries: Array<{ path: string; data: string | Uint8Array; deflate?: boolean; declaredSize?: number }>) {
   const files: Uint8Array[] = []

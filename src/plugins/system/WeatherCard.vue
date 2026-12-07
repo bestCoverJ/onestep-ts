@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { CloudSun } from 'lucide-vue-next'
-import { useWidgetOptions } from '@/launcher/widgetContext'
+import { computed, inject } from 'vue'
+import { MapPin } from 'lucide-vue-next'
+import { useWidgetOptions, widgetPreviewKey } from '@/launcher/widgetContext'
 import { useWeather } from './weather'
+import WeatherForecast from './WeatherForecast.vue'
 
 const options = useWidgetOptions()
-const { city, result, loading, ready, error, stale } = useWeather(computed(() => options?.value.city))
+const preview = inject(widgetPreviewKey, false)
+const { label, result, loading, ready, error, settingsError, stale, locationStatus, preferences } =
+  useWeather(computed(() => options?.value.city), undefined, !preview)
 </script>
+
 <template>
-  <div class="widget-weather">
-    <span class="widget-data-heading">{{ city.label }}<CloudSun :size="20" aria-hidden="true" /></span>
-    <template v-if="result">
-      <strong>{{ result.value.temperature }}°</strong>
-      <span>{{ result.value.conditions }}</span>
-      <small>{{ stale ? '缓存过期 · ' : '' }}{{ result.value.observedAt }}</small>
-      <small v-if="error" role="status">更新失败，可在天气中重试。</small>
-    </template>
-    <small v-else role="status">{{ loading || !ready ? '加载天气…' : error ? '天气暂不可用，可打开应用重试。' : '暂无天气数据' }}</small>
+  <WeatherForecast v-if="result" :label="label" :forecast="result.value" :unit="preferences.unit" :stale="stale || !!error" />
+  <div v-else class="weather-forecast weather-forecast--empty" data-sky="cloud">
+    <span class="weather-place">{{ label }}</span>
+    <MapPin :size="26" aria-hidden="true" />
+    <small role="status">{{ settingsError || (loading || !ready || locationStatus === 'pending'
+      ? '正在获取天气…' : error ? '天气暂不可用' : preview ? '跟随天气地点' : '打开天气，定位或选择地点') }}</small>
   </div>
 </template>

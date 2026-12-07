@@ -1,13 +1,23 @@
 import { changed, getResult, readRecord, transact } from './database'
 
 export interface City { label: string; latitude: number; longitude: number }
-export const defaultCity: City = { label: '北京', latitude: 39.9042, longitude: 116.4074 }
 export const commonCities: City[] = [
-  defaultCity,
+  { label: '北京', latitude: 39.9042, longitude: 116.4074 },
   { label: '上海', latitude: 31.23, longitude: 121.47 },
   { label: '广州', latitude: 23.13, longitude: 113.26 },
   { label: '成都', latitude: 30.66, longitude: 104.06 },
 ]
+export const currentLocation = 'current'
+export const weatherLocationLimit = 24
+export const cityKey = ({ latitude, longitude }: City) => latitude.toFixed(3) + ':' + longitude.toFixed(3)
+
+export interface WeatherSettings {
+  locations: City[]
+  defaultLocation: string
+  unit: 'celsius' | 'fahrenheit'
+}
+
+const defaultWeather: WeatherSettings = { locations: [], defaultLocation: currentLocation, unit: 'celsius' }
 export const engines = {
   baidu: ['百度', 'https://www.baidu.com/s?wd='],
   bing: ['必应', 'https://www.bing.com/search?q='],
@@ -18,13 +28,13 @@ export const engines = {
 
 export interface SystemSettings {
   clock12: boolean
-  city: City
+  weather: WeatherSettings
   searchEngine: keyof typeof engines
   suggestions: boolean
 }
 export const settingKey = 'system.settings'
 export const defaultSettings: SystemSettings = {
-  clock12: false, city: defaultCity, searchEngine: 'bing', suggestions: false,
+  clock12: false, weather: defaultWeather, searchEngine: 'bing', suggestions: false,
 }
 
 export function validCity(value: unknown): value is City {
@@ -35,23 +45,54 @@ export function validCity(value: unknown): value is City {
 }
 
 export function validateSettings(value: unknown): SystemSettings {
-  const data = value as Partial<SystemSettings> | undefined
-  if (!data || typeof data.clock12 !== 'boolean' || !validCity(data.city)
+  const data = value as (Partial<SystemSettings> & { city?: unknown }) | undefined
+  if (!data || typeof data.clock12 !== 'boolean'
     || typeof data.searchEngine !== 'string' || !Object.hasOwn(engines, data.searchEngine)
     || typeof data.suggestions !== 'boolean') throw new Error('系统插件设置无效。')
-  const { clock12, suggestions, searchEngine, city: { label, latitude, longitude } } = data
-  return { clock12, suggestions, searchEngine, city: { label, latitude, longitude } }
+  const { clock12, suggestions, searchEngine } = data
+  if (data.weather !== undefined) return { clock12, suggestions, searchEngine, weather: validateWeather(data.weather) }
+  if (!validCity(data.city)) throw new Error('系统插件设置无效。')
+  const { label, latitude, longitude } = data.city
+  const city = { label, latitude, longitude }
+  // An old, untouched setting wrote the built-in Beijing city whenever any setting changed.
+  const key = cityKey(city)
+  const isOldDefault = label === commonCities[0].label && key === cityKey(commonCities[0])
+  return { clock12, suggestions, searchEngine, weather: {
+    ...defaultWeather, locations: isOldDefault || label === '附近天气' ? [] : [city],
+  } }
+}
+
+function validateWeather(data: WeatherSettings): WeatherSettings {
+  if (!data || !Array.isArray(data.locations) || data.locations.length > weatherLocationLimit
+    || !data.locations.every(validCity) || typeof data.defaultLocation !== 'string'
+    || (data.unit !== 'celsius' && data.unit !== 'fahrenheit')) throw new Error('天气设置无效。')
+  const locations = [...new Map(data.locations.map(({ label, latitude, longitude }) => [
+    cityKey({ label, latitude, longitude }), { label: label.trim(), latitude, longitude },
+  ])).values()]
+  const defaultLocation = locations.some((city) => cityKey(city) === data.defaultLocation)
+    ? data.defaultLocation : currentLocation
+  return { locations, defaultLocation, unit: data.unit }
 }
 
 export async function getSettings(): Promise<SystemSettings> {
-  return await readRecord<SystemSettings>(settingKey) ?? structuredClone(defaultSettings)
+  const saved = await readRecord<unknown>(settingKey)
+  return saved === undefined ? structuredClone(defaultSettings) : validateSettings(saved)
 }
 
-export async function setSetting<K extends keyof SystemSettings>(key: K, value: SystemSettings[K]) {
+async function updateSettings(update: (current: SystemSettings) => SystemSettings) {
   await transact(['records'], 'readwrite', async (store) => {
     const records = store('records')
-    const current: SystemSettings = await getResult(records.get(settingKey)) ?? defaultSettings
-    await getResult(records.put(validateSettings({ ...current, [key]: value }), settingKey))
+    const saved = await getResult<unknown>(records.get(settingKey))
+    const current = saved === undefined ? structuredClone(defaultSettings) : validateSettings(saved)
+    await getResult(records.put(validateSettings(update(current)), settingKey))
   })
   changed('settings')
+}
+
+export function setSetting<K extends keyof SystemSettings>(key: K, value: SystemSettings[K]) {
+  return updateSettings((current) => ({ ...current, [key]: value }))
+}
+
+export function updateWeatherSettings(update: (settings: WeatherSettings) => WeatherSettings) {
+  return updateSettings((current) => ({ ...current, weather: update(current.weather) }))
 }

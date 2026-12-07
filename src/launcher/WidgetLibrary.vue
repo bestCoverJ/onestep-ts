@@ -2,6 +2,7 @@
 import { computed, provide, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import DesktopWidget from './DesktopWidget.vue'
+import { widgetPreviewKey } from './widgetContext'
 import WidgetOptionsFields from './WidgetOptionsFields.vue'
 import { desktopSizes, placeDesktopItem, widgetSizes } from './desktopLayout'
 import type { DesktopItem, DesktopPage, DesktopSize, WidgetOptions } from './desktopLayout'
@@ -15,6 +16,7 @@ const emit = defineEmits<{ add: [item: DesktopItem, pageId: string] }>()
 const workspace = useWorkspace()
 const showing = useSurfaceVisibility()
 provide(surfaceVisibility, computed(() => showing.value && props.active))
+provide(widgetPreviewKey, true)
 const selected = ref('')
 const target = ref(props.pageId)
 const size = ref<DesktopSize>('square')

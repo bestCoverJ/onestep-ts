@@ -13,6 +13,7 @@ export async function fetchJSON(url: URL, signal: AbortSignal): Promise<unknown>
 
 export function useCachedResource<T>(
   key: Readonly<Ref<string | undefined>>, maxAge: number, fetchValue: (signal: AbortSignal) => Promise<T>,
+  persist?: Readonly<Ref<boolean>>,
 ) {
   const visible = useSurfaceVisibility()
   const result = shallowRef<Cache<T>>()
@@ -20,19 +21,29 @@ export function useCachedResource<T>(
   const error = ref('')
   const stale = ref(false)
   let controller: AbortController | undefined
+  let resultKey: string | undefined
 
   async function load(force = false) {
     controller?.abort()
     loading.value = false
-    if (!visible.value || !key.value) return
+    if (!key.value) {
+      resultKey = undefined
+      result.value = undefined
+      error.value = ''
+      stale.value = false
+      return
+    }
+    if (!visible.value) return
+    const shouldPersist = persist?.value !== false
     const storageKey = 'onestep.cache.' + key.value
-    let cached: Cache<T> | undefined
+    let cached = resultKey === storageKey ? result.value : undefined
     try {
-      const raw = localStorage.getItem(storageKey)
+      const raw = shouldPersist && !cached ? localStorage.getItem(storageKey) : null
       const saved = raw ? JSON.parse(raw) as Partial<Cache<T>> | null : null
       if (saved?.value != null && typeof saved.time === 'number' && Number.isFinite(saved.time)
         && saved.time >= 0 && saved.time <= Date.now()) cached = { value: saved.value, time: saved.time }
     } catch { /* Storage can be unavailable. */ }
+    resultKey = storageKey
     result.value = cached
     error.value = ''
     stale.value = !!cached && Date.now() - cached.time >= maxAge
@@ -46,14 +57,16 @@ export function useCachedResource<T>(
       if (request.signal.aborted) return
       result.value = { value, time: Date.now() }
       stale.value = false
-      try { localStorage.setItem(storageKey, JSON.stringify(result.value)) } catch { /* Cache is optional. */ }
+      if (shouldPersist) {
+        try { localStorage.setItem(storageKey, JSON.stringify(result.value)) } catch { /* Cache is optional. */ }
+      }
     } catch {
       if (!request.signal.aborted) error.value = '服务暂时无法连接，可稍后重试。'
     } finally {
       if (controller === request) loading.value = false
     }
   }
-  watch([key, visible], () => { void load() }, { immediate: true })
+  watch([key, visible, () => persist?.value], () => { void load() }, { immediate: true })
   onScopeDispose(() => controller?.abort())
   return { result, loading, error, stale, refresh: () => load(true) }
 }

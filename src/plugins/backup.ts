@@ -37,7 +37,8 @@ export async function createBackup(layout: WorkspacePreferences): Promise<Worksp
     const savedLayout = await getResult<unknown>(records.get(layoutKey)) ?? await getResult<unknown>(records.get(legacyLayoutKey))
     const validatedLayout = validatePreferences(savedLayout ?? layout)
     const bookmarks = await getResult<BookmarkRecord[] | undefined>(records.get(bookmarkKey)) ?? []
-    const settings = await getResult<SystemSettings | undefined>(records.get(settingKey)) ?? defaultSettings
+    const storedSettings = await getResult<unknown>(records.get(settingKey))
+    const settings = storedSettings === undefined ? defaultSettings : validateSettings(storedSettings)
     const history = await getResult<History | undefined>(records.get(historyKey))
     return { format: 'onestep-workspace', version: 2, bookmarks, layout: validatedLayout,
       settings, recordHistory: history?.enabled ?? true }
