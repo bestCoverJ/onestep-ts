@@ -4,7 +4,7 @@ import { useSystemSettings } from './useSystemSettings'
 import { useSurfaceVisibility } from '../visibility'
 
 export function useClock(format?: Readonly<Ref<boolean | undefined>>) {
-  const { settings, ready, change, error } = useSystemSettings()
+  const { settings, error } = useSystemSettings()
   const visible = useSurfaceVisibility()
   const now = ref(new Date())
   const formatter = computed(() => new Intl.DateTimeFormat('zh-CN', {
@@ -18,5 +18,5 @@ export function useClock(format?: Readonly<Ref<boolean | undefined>>) {
     cleanup(() => window.clearInterval(timer))
   }, { immediate: true })
   return { now, time: computed(() => formatter.value.format(now.value)),
-    date: computed(() => dateFormatter.format(now.value)), settings, ready, change, error }
+    date: computed(() => dateFormatter.format(now.value)), error }
 }

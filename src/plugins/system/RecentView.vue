@@ -35,7 +35,7 @@ async function confirmClear() {
   <div class="workspace-app">
     <header class="app-content-heading">
       <span class="content-heading-icon"><HistoryIcon :size="22" /></span>
-      <div><h3>最近打开</h3><p>只记录通过 OneStep 打开的启动项和收藏。</p></div>
+      <div><h3>最近打开</h3></div>
       <div class="plugin-actions app-heading-actions">
         <button class="secondary-button" type="button" :disabled="!rows.length || saving"
           @click="confirmingClear = true">清空记录</button>

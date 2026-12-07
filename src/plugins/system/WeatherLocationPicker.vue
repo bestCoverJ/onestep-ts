@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, useId, watch } from 'vue'
+import { Check, MapPin, Plus, Search } from 'lucide-vue-next'
 import { cityKey, commonCities } from '../settings'
 import type { City } from '../settings'
 import { useSurfaceVisibility } from '../visibility'
@@ -11,7 +12,11 @@ const visible = useSurfaceVisibility()
 const query = ref('')
 const matches = ref<City[]>([])
 const status = ref('')
-const choices = computed(() => [...new Map([...commonCities, ...matches.value].map((city) => [
+const heading = useId()
+const choices = computed(() => [...new Map([
+  ...commonCities.filter(({ label }) => label.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())),
+  ...matches.value,
+].map((city) => [
   cityKey(city), city,
 ])).values()])
 const saved = computed(() => new Set(props.locations.map(cityKey)))
@@ -37,9 +42,9 @@ async function searchCities() {
     const cities = await findCities(name, current.signal)
     if (current.signal.aborted) return
     matches.value = cities
-    status.value = cities.length ? '选择地点以添加。' : '没有匹配的地点。'
+    status.value = choices.value.length ? '' : '没有匹配的地点。'
   } catch {
-    if (!current.signal.aborted) status.value = '暂时查不到地点，仍可添加常用地点。'
+    if (!current.signal.aborted) status.value = '地点搜索暂不可用。'
   }
 }
 
@@ -49,18 +54,30 @@ onScopeDispose(() => request?.abort())
 </script>
 
 <template>
-  <div class="plugin-preference-fields">
-    <form class="plugin-inline-form" @submit.prevent="searchCities">
-      <input v-model="query" class="workspace-field" type="search" aria-label="地点名称"
-        placeholder="输入城市或地区" maxlength="80" :disabled="disabled" />
-      <button class="secondary-button" type="submit" :disabled="disabled">查找地点</button>
-    </form>
-    <p v-if="status" class="workspace-note" role="status">{{ status }}</p>
-    <div class="plugin-actions" aria-label="添加地点">
-      <button v-for="place in choices" :key="cityKey(place)" type="button" class="secondary-button"
-        :disabled="disabled || saved.has(cityKey(place))" @click="emit('add', place)">
-        {{ saved.has(cityKey(place)) ? '已添加' : '添加' }}{{ place.label }}
-      </button>
+  <section class="settings-group" :aria-labelledby="heading">
+    <h4 :id="heading" class="settings-group-title">添加地点</h4>
+    <div class="settings-options">
+      <form class="settings-option settings-option--search" @submit.prevent="searchCities">
+        <div class="settings-search-field">
+          <Search :size="17" aria-hidden="true" />
+          <input v-model="query" class="workspace-field" type="search" aria-label="地点名称"
+            placeholder="搜索城市或地区" maxlength="80" :disabled="disabled" />
+        </div>
+        <button class="secondary-button" type="submit" :disabled="disabled || !query.trim()">查找</button>
+      </form>
+      <ul v-if="choices.length" class="settings-option-list" :aria-label="query.trim() ? '地点搜索结果' : '常用地点'">
+        <li v-for="place in choices" :key="cityKey(place)" class="settings-option settings-option--action">
+          <span class="settings-item-label"><MapPin :size="17" aria-hidden="true" /> <span>{{ place.label }}</span></span>
+          <span v-if="saved.has(cityKey(place))" class="settings-value settings-item-status">
+            <Check :size="16" aria-hidden="true" /> 已添加
+          </span>
+          <button v-else class="icon-button settings-row-action" type="button" :aria-label="'添加' + place.label"
+            title="添加地点" :disabled="disabled" @click="emit('add', place)">
+            <Plus :size="20" aria-hidden="true" />
+          </button>
+        </li>
+      </ul>
+      <p v-if="status" class="settings-option settings-help" role="status">{{ status }}</p>
     </div>
-  </div>
+  </section>
 </template>

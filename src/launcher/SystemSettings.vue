@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, inject, nextTick, provide, ref, watch }
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, LayoutGrid, Monitor, Paintbrush, Puzzle, X } from 'lucide-vue-next'
 import AppIcon from './AppIcon.vue'
 import ContentNavigation from './ContentNavigation.vue'
+import SettingsSegments from './SettingsSegments.vue'
 import WidgetLibrary from './WidgetLibrary.vue'
 import { openEntryKey, openInstalledPluginsKey } from './contract'
 import { openDesktopEditorKey } from './desktopNavigation'
@@ -196,26 +197,10 @@ async function unpinBookmark(id: string) {
       <p v-if="saved" class="workspace-note" role="status">{{ saved }}</p>
       <template v-if="section === 'appearance'">
       <div class="settings-options">
-        <div class="settings-option">
-          <strong id="theme-title">外观</strong>
-          <div class="settings-segments" role="radiogroup" aria-labelledby="theme-title">
-            <label v-for="(label, option) in themeOptions" :key="option">
-              <input type="radio" name="theme" :value="option" :checked="workspace.preferences.theme === option"
-                @change="workspace.setTheme(option)" />
-              <span>{{ label }}</span>
-            </label>
-          </div>
-        </div>
-        <div class="settings-option">
-          <strong id="transparency-title">窗口透明度</strong>
-          <div class="settings-segments" role="radiogroup" aria-labelledby="transparency-title">
-            <label v-for="(label, option) in transparencyOptions" :key="option">
-              <input type="radio" name="transparency" :value="option" :checked="workspace.preferences.transparency === option"
-                @change="workspace.setTransparency(option)" />
-              <span>{{ label }}</span>
-            </label>
-          </div>
-        </div>
+        <SettingsSegments label="外观" :options="themeOptions" :value="workspace.preferences.theme"
+          @change="workspace.setTheme" />
+        <SettingsSegments label="窗口透明度" :options="transparencyOptions" :value="workspace.preferences.transparency"
+          @change="workspace.setTransparency" />
       </div>
 
       <fieldset class="wallpaper-picker">
@@ -265,19 +250,40 @@ async function unpinBookmark(id: string) {
         <section v-if="selectedPlugin" class="settings-plugin-details" aria-labelledby="settings-page-heading">
           <SystemPluginPreferences v-if="!selectedInstallation" :key="selectedPlugin.pluginId" :plugin-id="selectedPlugin.pluginId" />
           <template v-else>
-            <p class="workspace-note">{{ selectedInstallation.source === 'catalog' ? '精选目录' : '本地导入' }}
-              · {{ selectedInstallation.manifest.version }}</p>
-            <h5>已授权的跳转来源</h5>
-            <ul v-if="selectedInstallation.grants.length" class="permission-list">
-              <li v-for="origin in selectedInstallation.grants" :key="origin">{{ origin }}</li>
-            </ul>
-            <p v-else class="workspace-note">此插件无需跳转权限。</p>
+            <section class="settings-group" aria-labelledby="plugin-info-heading">
+              <h4 id="plugin-info-heading" class="settings-group-title">应用信息</h4>
+              <div class="settings-options">
+                <div class="settings-option">
+                  <strong class="settings-label">来源</strong>
+                  <span class="settings-value">{{ selectedInstallation.source === 'catalog' ? '精选目录' : '本地导入' }}</span>
+                </div>
+                <div class="settings-option">
+                  <strong class="settings-label">版本</strong>
+                  <span class="settings-value">{{ selectedInstallation.manifest.version }}</span>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group" aria-labelledby="plugin-access-heading">
+              <h4 id="plugin-access-heading" class="settings-group-title">已授权的跳转来源</h4>
+              <ul v-if="selectedInstallation.grants.length" class="settings-options settings-option-list">
+                <li v-for="origin in selectedInstallation.grants" :key="origin" class="settings-option">
+                  <span class="settings-value">{{ origin }}</span>
+                </li>
+              </ul>
+              <div v-else class="settings-options">
+                <p class="settings-option settings-help">此应用无需跳转权限。</p>
+              </div>
+            </section>
           </template>
-          <div class="plugin-actions">
-            <button v-if="available.has(selectedPlugin.pluginId)" class="secondary-button" type="button"
-              @click="openEntry?.(selectedPlugin.key, $event.currentTarget as HTMLElement)">打开应用</button>
-            <button v-if="selectedInstallation" class="secondary-button" type="button"
-              @click="openInstalledPlugins?.(selectedPlugin.pluginId, $event.currentTarget as HTMLElement)">在市场中管理</button>
+          <div v-if="selectedInstallation || available.has(selectedPlugin.pluginId)" class="settings-options">
+            <button v-if="available.has(selectedPlugin.pluginId)" class="settings-option settings-link" type="button"
+              @click="openEntry?.(selectedPlugin.key, $event.currentTarget as HTMLElement)">
+              <span>打开应用</span><ChevronRight :size="17" aria-hidden="true" />
+            </button>
+            <button v-if="selectedInstallation" class="settings-option settings-link" type="button"
+              @click="openInstalledPlugins?.(selectedPlugin.pluginId, $event.currentTarget as HTMLElement)">
+              <span>在市场中管理</span><ChevronRight :size="17" aria-hidden="true" />
+            </button>
           </div>
         </section>
         <p v-else-if="pluginTarget" class="workspace-note" role="status">此插件当前不可用。</p>

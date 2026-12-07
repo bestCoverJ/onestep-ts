@@ -52,9 +52,12 @@
 .market-section .row-copy { min-width: min(145px, 100%); }
 .market-section .secondary-button, .market-content .plugin-preview button { min-height: 44px; }
 .market-content .plugin-preview { min-width: 0; }
-.content-navigation[data-layout="single"] .settings-option {
+.content-navigation[data-layout="single"] .settings-option:has(> .settings-control) {
   flex-direction: column; align-items: stretch; gap: 7px; padding-block: 9px;
 }
-.content-navigation[data-layout="single"] .settings-segments { width: 100%; min-height: 44px; }
+.content-navigation[data-layout="single"] .settings-control { flex: none; width: 100%; }
+.content-navigation[data-layout="single"] :is(.settings-control, .settings-picker .workspace-field, .settings-option--search .secondary-button) {
+  min-height: 44px;
+}
 .settings-category-group { margin: 16px 0 5px; color: var(--muted); font-size: .76rem; }
 .content-navigation[data-layout="single"] .settings-categories .content-nav-item { min-height: 52px; }
