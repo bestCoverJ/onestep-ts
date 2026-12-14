@@ -1,5 +1,4 @@
 :root {
-  font-family: Inter, "Noto Sans SC", system-ui, "Microsoft YaHei", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   background: #122944;
@@ -7,7 +6,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 button:disabled { cursor: not-allowed; opacity: .55; }
 
@@ -298,6 +297,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 .icon-button:hover, .icon-button[data-state="open"] { background: var(--hover); }
 .window-close:hover { color: var(--danger); }
+.window-resize {
+  position: absolute; right: 0; bottom: 0; z-index: 3;
+  width: 28px; height: 28px; display: grid; place-items: end; padding: 0 6px 6px 0;
+  color: var(--muted); background: transparent; border: 0; border-radius: 10px 0 0;
+  appearance: none; touch-action: none; user-select: none;
+}
+.workspace .window-resize:not(:disabled) { cursor: nwse-resize; }
+.window-resize svg { opacity: .72; pointer-events: none; }
+.window-resize:is(:hover, :active, :focus-visible) svg { opacity: 1; color: var(--accent); }
+.window-resize:focus-visible { outline-offset: -4px; }
+@media (pointer: coarse) { .window-resize { width: 44px; height: 44px; } }
 .window-content { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 
 .settings-category-icon {
@@ -587,3 +597,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
     scroll-behavior: auto !important;
   }
 }
+.window-snap {position:absolute;inset-block:8px;width:calc(50% - 12px);background:#ffffff39;border:2px solid #fff;border-radius:20px;pointer-events:none}
+.launcher-tile[data-candidate="true"] .tile-open { outline:2px solid var(--on-wallpaper);border-radius:18px }
+.instance-detail {display:grid;justify-items:start;gap:15px}
+.instance-detail fieldset {border:0;padding:0;width:100%}
+.instance-detail .widget-library-preview {justify-self:center}
+.task-preview-scene:has(.task-preview-content:only-child){grid-template-rows:1fr}

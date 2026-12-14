@@ -3,6 +3,8 @@ import {
   DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger,
 } from 'reka-ui'
 import { ArrowLeft, ArrowRight, Ellipsis, LayoutGrid, Pin, PinOff } from 'lucide-vue-next'
+import { inject, computed } from 'vue'
+import { openSettingsKey } from './contract'
 import type { PinnedSurface } from './workspace'
 import { useWorkspace } from './workspace'
 
@@ -14,6 +16,8 @@ const emit = defineEmits<{ shortcut: [] }>()
 
 const workspace = useWorkspace()
 
+const openSettings = inject(openSettingsKey)
+const pluginId = computed(() => workspace.allApps.find(item => item.key === props.pin.key)?.pluginId)
 function movable(offset: -1 | 1) {
   const group = workspace.visiblePins.filter((item) => item.kind === props.pin.kind)
   const index = group.findIndex((item) => item.key === props.pin.key)
@@ -41,6 +45,8 @@ function movable(offset: -1 | 1) {
         <DropdownMenuItem v-if="movable(1)" class="os-menu-item" @select="workspace.movePin(pin, 1)">
           <ArrowRight :size="16" /> 向后移动
         </DropdownMenuItem>
+        <DropdownMenuItem v-if="pluginId && pluginId !== 'onestep.host'" class="os-menu-item"
+          @select="openSettings?.({ section:'plugins',pluginId })">在系统设置中查看</DropdownMenuItem>
         <DropdownMenuItem class="os-menu-item" @select="emit('shortcut')">
           <LayoutGrid :size="16" /> 添加桌面快捷方式
         </DropdownMenuItem>

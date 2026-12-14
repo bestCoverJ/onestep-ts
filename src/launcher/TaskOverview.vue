@@ -157,7 +157,6 @@ defineExpose({ focus })
             @pointercancel="swipe.cancel" @lostpointercapture="swipe.cancel">
             <Transition name="task-preview-scene" :css="compact">
               <span :key="compact ? item.key : 'content'" class="task-preview-scene" aria-hidden="true">
-                <span class="task-preview-bar"><AppIcon :icon="app.icon" :art="app.art" />{{ app.label }}</span>
                 <span class="task-preview-content">
                   <strong v-if="preview?.heading">{{ preview.heading }}</strong>
                   <span v-for="line in preview?.lines" :key="line">{{ line }}</span>

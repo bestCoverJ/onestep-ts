@@ -1,4 +1,6 @@
 import type { Component, InjectionKey, Ref } from 'vue'
+import type { WorkspaceWindow } from './workspace'
+import type { WidgetOptions } from './desktopLayout'
 import type { SettingsTarget } from './settingsNavigation'
 
 export type SurfaceKey = `${string}:${string}`
@@ -35,7 +37,9 @@ export interface PluginRegistration {
   views: Record<string, ViewLoader>
 }
 
-export type OpenEntry = (key: SurfaceKey, origin?: HTMLElement) => void
+export const sessionKey: InjectionKey<WorkspaceWindow> = Symbol('workspace window')
+export type EntryTarget = WidgetOptions & { itemId: string }
+export type OpenEntry = (key: SurfaceKey, origin?: HTMLElement, target?: EntryTarget) => void
 export interface WindowSize { width: number; height: number }
 export type OpenSettings = (target?: SettingsTarget, origin?: HTMLElement) => void
 export const openSettingsKey: InjectionKey<OpenSettings> = Symbol('open system settings')

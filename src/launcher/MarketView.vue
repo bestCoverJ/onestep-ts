@@ -2,17 +2,16 @@
 import { computed, inject, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal,
   AlertDialogRoot, AlertDialogTitle } from 'reka-ui'
-import { Boxes, ChevronRight, Download, Layers, PackageCheck, Upload } from 'lucide-vue-next'
+import { Boxes, ChevronRight, Download, PackageCheck, Upload } from 'lucide-vue-next'
 import { gt } from 'semver'
 import AppIcon from './AppIcon.vue'
 import ContentNavigation from './ContentNavigation.vue'
 import { openSettingsKey } from './contract'
-import { localPlugins } from './registry'
 import { useWorkspace } from './workspace'
 import { useSurfaceVisibility } from '@/plugins/visibility'
 import { getCatalog, downloadCatalogPlugin } from '@/plugins/catalog'
 import type { CatalogEntry } from '@/plugins/catalog'
-import { checkUpdate, installPlugin, setInstalledEnabled, sourceLabel, uninstallPlugin } from '@/plugins/installed'
+import { checkUpdate, installPlugin, sourceLabel, uninstallPlugin } from '@/plugins/installed'
 import type { InstalledPlugin, Source } from '@/plugins/installed'
 import { inspectPackage } from '@/plugins/package'
 import type { PluginPackage } from '@/plugins/package'
@@ -225,10 +224,6 @@ async function commit() {
   if (ok) await locateInstalled(id)
 }
 
-async function toggle(plugin: InstalledPlugin) {
-  await manage(() => setInstalledEnabled(plugin.manifest.id, plugin.revision, !plugin.enabled),
-    plugin.enabled ? '插件已停用。' : '插件已启用。')
-}
 
 function confirmRemoval(plugin: InstalledPlugin, event: MouseEvent) {
   clearData.value = false
@@ -273,20 +268,17 @@ function catalogAction(entry: CatalogEntry) {
           </button>
         </li>
       </ul>
-      <button class="content-nav-item market-backup-shortcut" type="button"
-        @click="openSettings?.({ section: 'backup' }, $event.currentTarget as HTMLElement)">
-        <Layers :size="18" aria-hidden="true" /><span>数据与备份</span><ChevronRight :size="17" aria-hidden="true" />
-      </button>
+
     </template>
 
     <div class="workspace-app market-content" :aria-busy="busy">
       <header v-show="!preview" class="app-content-heading">
         <span class="content-heading-icon"><component :is="tabIcons[tab]" :size="22" aria-hidden="true" /></span>
         <div><h3 data-content-heading tabindex="-1">{{ tabs[tab] }}</h3>
-          <p v-if="tab === 'installed'">系统插件 {{ localPlugins.length }} 个 · 开放插件 {{ workspace.installed.length }} 个</p>
+          <p v-if="tab === 'installed'">开放插件 {{ workspace.installed.length }} 个</p>
         </div>
       </header>
-      <label v-if="!preview && tab !== 'import'" class="plugin-field-label market-search">查找插件
+      <label v-if="!preview && (tab === 'installed' ? workspace.installed.length > 1 : tab === 'discover' && (catalog?.length ?? 0) > 1)" class="plugin-field-label market-search">查找插件
         <input v-model="search" type="search" class="workspace-field" />
       </label>
     <p v-if="status || workspace.registryError" ref="errorMessageElement" class="workspace-note" tabindex="-1"
@@ -343,23 +335,9 @@ function catalogAction(entry: CatalogEntry) {
     </template>
 
     <template v-else-if="tab === 'installed'">
-      <p v-if="!localPlugins.some((item) => matching(item.name)) && !workspace.installed.some((item) => matching(item.manifest.name, item.manifest.description))"
+      <p v-if="!workspace.installed.some((item) => matching(item.manifest.name, item.manifest.description))"
         class="workspace-note">没有匹配的已安装插件。</p>
       <ul ref="installedList" class="app-list">
-        <li v-for="plugin in localPlugins.filter((item) => matching(item.name))" :key="plugin.id"
-          :data-plugin-id="plugin.id" :data-selected="selectedInstalled === plugin.id" tabindex="-1" class="app-list-row market-row">
-          <AppIcon :icon="plugin.entries[0].icon" />
-          <span class="row-copy"><strong>{{ plugin.name }}</strong>
-            <span>系统预装 · {{ workspace.isPluginEnabled(plugin.id) ? '已启用' : '已停用' }}</span>
-          </span>
-          <button class="secondary-button" type="button" :aria-label="plugin.name + '设置'"
-            @click="openSettings?.({ section: 'plugins', pluginId: plugin.id }, $event.currentTarget as HTMLElement)">设置</button>
-          <label class="plugin-switch">
-            <input type="checkbox" :aria-label="'启用' + plugin.name" :checked="workspace.isPluginEnabled(plugin.id)"
-              @change="workspace.setPluginEnabled(plugin.id, ($event.target as HTMLInputElement).checked)" />
-            <span aria-hidden="true"></span>
-          </label>
-        </li>
         <li v-for="plugin in workspace.installed.filter((item) => matching(item.manifest.name, item.manifest.description))"
           :key="plugin.manifest.id" :data-plugin-id="plugin.manifest.id" :data-selected="selectedInstalled === plugin.manifest.id"
           tabindex="-1" class="app-list-row market-row">
@@ -373,7 +351,6 @@ function catalogAction(entry: CatalogEntry) {
           <div class="market-row-actions">
             <button class="secondary-button" type="button" :disabled="busy" :aria-label="plugin.manifest.name + '设置'"
               @click="openSettings?.({ section: 'plugins', pluginId: plugin.manifest.id }, $event.currentTarget as HTMLElement)">设置</button>
-            <button class="secondary-button" type="button" :disabled="busy" @click="toggle(plugin)">{{ plugin.enabled ? '停用' : '启用' }}</button>
             <button class="secondary-button" type="button" :disabled="busy"
               @click="checkForUpdate(plugin)">检查更新</button>
             <button class="secondary-button" type="button" :disabled="busy" @click="confirmRemoval(plugin, $event)">卸载</button>
@@ -399,7 +376,7 @@ function catalogAction(entry: CatalogEntry) {
         <AlertDialogOverlay class="dialog-overlay" />
         <AlertDialogContent class="confirm-dialog" @close-auto-focus="afterRemovalDialog">
           <AlertDialogTitle>卸载「{{ removing?.manifest.name }}」？</AlertDialogTitle>
-          <AlertDialogDescription>卸载将移除插件的入口和跳转授权。</AlertDialogDescription>
+          <AlertDialogDescription>卸载将移除 {{ removing?.manifest.contributes.launcher.length }} 个入口、{{ removing?.manifest.contributes.widgets.length }} 类卡片和跳转授权。</AlertDialogDescription>
           <label class="labeled-toggle"><input v-model="clearData" type="checkbox" :disabled="busy" /> 同时清除其私有数据</label>
           <p v-if="status" class="workspace-note" role="status">{{ status }}</p>
           <div class="dialog-actions">

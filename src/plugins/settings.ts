@@ -27,6 +27,8 @@ export const engines = {
 } as const
 
 export interface SystemSettings {
+  clockFace: 'analog' | 'digital'
+  seconds: boolean
   clock12: boolean
   weather: WeatherSettings
   searchEngine: keyof typeof engines
@@ -34,7 +36,7 @@ export interface SystemSettings {
 }
 export const settingKey = 'system.settings'
 export const defaultSettings: SystemSettings = {
-  clock12: false, weather: defaultWeather, searchEngine: 'bing', suggestions: false,
+  clock12: false, clockFace: 'analog', seconds: true, weather: defaultWeather, searchEngine: 'bing', suggestions: false,
 }
 
 export function validCity(value: unknown): value is City {
@@ -49,15 +51,16 @@ export function validateSettings(value: unknown): SystemSettings {
   if (!data || typeof data.clock12 !== 'boolean'
     || typeof data.searchEngine !== 'string' || !Object.hasOwn(engines, data.searchEngine)
     || typeof data.suggestions !== 'boolean') throw new Error('系统插件设置无效。')
-  const { clock12, suggestions, searchEngine } = data
-  if (data.weather !== undefined) return { clock12, suggestions, searchEngine, weather: validateWeather(data.weather) }
+  const { clock12, suggestions, searchEngine, clockFace = 'analog', seconds = true } = data
+  if ((clockFace !== 'analog' && clockFace !== 'digital') || typeof seconds !== 'boolean') throw new Error('时钟设置无效。')
+  if (data.weather !== undefined) return { clockFace, seconds, clock12, suggestions, searchEngine, weather: validateWeather(data.weather) }
   if (!validCity(data.city)) throw new Error('系统插件设置无效。')
   const { label, latitude, longitude } = data.city
   const city = { label, latitude, longitude }
   // An old, untouched setting wrote the built-in Beijing city whenever any setting changed.
   const key = cityKey(city)
   const isOldDefault = label === commonCities[0].label && key === cityKey(commonCities[0])
-  return { clock12, suggestions, searchEngine, weather: {
+  return { clockFace, seconds, clock12, suggestions, searchEngine, weather: {
     ...defaultWeather, locations: isOldDefault || label === '附近天气' ? [] : [city],
   } }
 }

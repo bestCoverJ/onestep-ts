@@ -12,7 +12,7 @@ export const backupLimit = 16 * 1024 * 1024
 
 export interface WorkspaceBackup {
   format: 'onestep-workspace'
-  version: 2
+  version: 3
   bookmarks: BookmarkRecord[]
   layout: WorkspacePreferences
   settings: SystemSettings
@@ -21,11 +21,11 @@ export interface WorkspaceBackup {
 
 export function readBackup(raw: string): WorkspaceBackup {
   const backup = JSON.parse(raw) as (Omit<Partial<WorkspaceBackup>, 'version'> & { version?: number }) | null
-  if (backup?.format !== 'onestep-workspace' || (backup.version !== 1 && backup.version !== 2) || typeof backup.recordHistory !== 'boolean') {
+  if (backup?.format !== 'onestep-workspace' || (backup.version !== 1 && backup.version !== 2 && backup.version !== 3) || typeof backup.recordHistory !== 'boolean') {
     throw new Error('请选择兼容的 OneStep 工作区备份。')
   }
   return {
-    format: backup.format, version: 2, bookmarks: bookmarkList(backup.bookmarks),
+    format: backup.format, version: 3, bookmarks: bookmarkList(backup.bookmarks),
     layout: validatePreferences(backup.layout), settings: validateSettings(backup.settings), recordHistory: backup.recordHistory,
   }
 }
@@ -40,7 +40,7 @@ export async function createBackup(layout: WorkspacePreferences): Promise<Worksp
     const storedSettings = await getResult<unknown>(records.get(settingKey))
     const settings = storedSettings === undefined ? defaultSettings : validateSettings(storedSettings)
     const history = await getResult<History | undefined>(records.get(historyKey))
-    return { format: 'onestep-workspace', version: 2, bookmarks, layout: validatedLayout,
+    return { format: 'onestep-workspace', version: 3, bookmarks, layout: validatedLayout,
       settings, recordHistory: history?.enabled ?? true }
   })
 }

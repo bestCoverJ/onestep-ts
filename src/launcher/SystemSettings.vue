@@ -3,12 +3,15 @@ import { computed, defineAsyncComponent, inject, nextTick, provide, ref, watch }
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, LayoutGrid, Monitor, Paintbrush, Puzzle, X } from 'lucide-vue-next'
 import AppIcon from './AppIcon.vue'
 import ContentNavigation from './ContentNavigation.vue'
+import SettingsSwitch from './SettingsSwitch.vue'
 import SettingsSegments from './SettingsSegments.vue'
-import WidgetLibrary from './WidgetLibrary.vue'
-import { openEntryKey, openInstalledPluginsKey } from './contract'
+import DesktopWidget from './DesktopWidget.vue'
+import WidgetOptionsFields from './WidgetOptionsFields.vue'
+import { desktopSizes } from './desktopLayout'
+import { compactWindowKey, openEntryKey, openInstalledPluginsKey } from './contract'
 import { openDesktopEditorKey } from './desktopNavigation'
-import { cloneDesktop, includePinnedBookmarks, placeDesktopItem } from './desktopLayout'
-import type { DesktopItem } from './desktopLayout'
+import { cloneDesktop, includePinnedBookmarks } from './desktopLayout'
+import type { WidgetOptions } from './desktopLayout'
 import { wallpapers } from './appearance'
 import type { ThemePreference, Transparency, Wallpaper } from './appearance'
 import { localPlugins, bookmarkKey } from './registry'
@@ -21,6 +24,7 @@ import { surfaceVisibility, useSurfaceVisibility } from '@/plugins/visibility'
 const BackupPanel = defineAsyncComponent(() => import('./BackupPanel.vue'))
 const SystemPluginPreferences = defineAsyncComponent(() => import('./SystemPluginPreferences.vue'))
 const workspace = useWorkspace()
+const compact = inject(compactWindowKey,ref(false))
 const bookmarks = useBookmarks()
 const openEntry = inject(openEntryKey)
 const openInstalledPlugins = inject(openInstalledPluginsKey)
@@ -60,6 +64,16 @@ const dockPins = computed(() => workspace.visiblePins.flatMap((pin) => {
   const app = workspace.availableApps.find((candidate) => candidate.key === pin.key)
   return app ? [{ pin, app }] : []
 }))
+const draggingPin = ref<number>()
+function reorder(to: number) {
+  const from = draggingPin.value
+  draggingPin.value = undefined
+  if (from === undefined || from === to) return
+  const pin = dockPins.value[from]?.pin
+  if (!pin) return
+  const direction = to > from ? 1 : -1
+  for (let i = from; i !== to; i += direction) workspace.movePin(pin,direction)
+}
 const desktopPins = computed(() => bookmarks.rows.filter((row) => row.pinned))
 const desktop = computed(() => includePinnedBookmarks(workspace.preferences.desktop, bookmarks.rows))
 const widgetInstances = computed(() => desktop.value.pages.flatMap((page, index) => page.items.flatMap((item) => {
@@ -68,25 +82,35 @@ const widgetInstances = computed(() => desktop.value.pages.flatMap((page, index)
 })))
 const widgetBusy = ref(false)
 
-async function addWidget(item: DesktopItem, pageId: string) {
+const widgetTarget = ref<string>()
+const current = computed(() => widgetInstances.value.find(row => row.item.id === widgetTarget.value))
+async function changeOptions(id: string, options: WidgetOptions) {
   if (widgetBusy.value) return
   const next = cloneDesktop(desktop.value)
-  const page = next.pages.find(({ id }) => id === pageId)
-  const placed = page && placeDesktopItem(page.items, item)
-  if (!page || !placed) return
-  page.items.push(placed)
+  const row = next.pages.flatMap(page => page.items).find(item => item.id === id)
+  if (!row) return
+  row.options = options
   widgetBusy.value = true
-  error.value = ''
-  saved.value = ''
+  error.value = saved.value = ''
   try {
-    if (await workspace.commitDesktop(next)) saved.value = '已添加到第 ' + (next.pages.indexOf(page) + 1) + ' 页'
+    if (await workspace.commitDesktop(next)) saved.value = '已更新此小组件'
     else error.value = workspace.layoutError
   } finally { widgetBusy.value = false }
 }
+const index: Record<string,string> = {
+  'onestep.clock':'时间 表盘 秒 指针 数字 12 24',
+  'onestep.weather':'温度 单位 摄氏度 华氏度 地点 城市',
+  'onestep.search':'搜索引擎 联想 必应 百度',
+  'onestep.recent':'记录 历史',
+}
+const results = computed(() => categoryQuery.value.trim() ? plugins.value.filter(app =>
+  (app.pluginName + ' ' + (index[app.pluginId] ?? '')).toLowerCase().includes(categoryQuery.value.trim().toLowerCase())) : [])
 
 watch(() => workspace.settingsTarget, (target) => {
   if (!target) return
   section.value = target.section
+  widgetTarget.value = target.itemId
+  categoryQuery.value = ''
   pluginTarget.value = target.pluginId
   pluginListScroll = 0
   error.value = ''
@@ -119,6 +143,7 @@ function choose(id: SettingsSection, event: MouseEvent) {
     backToPlugins()
     return
   }
+  widgetTarget.value = undefined
   const changed = section.value !== id
   section.value = id
   if (changed) pluginTarget.value = undefined
@@ -130,6 +155,8 @@ function choose(id: SettingsSection, event: MouseEvent) {
 async function switchPlugin(id: string, name: string) {
   if (pending.value) return
   const enabled = !available.value.has(id)
+  if (!enabled && workspace.windows.some(item => item.dirty && item.key.startsWith(id + ':'))
+    && !window.confirm('此应用有未保存的内容。放弃修改并停用？')) return
   pending.value = id
   error.value = ''
   saved.value = ''
@@ -167,10 +194,10 @@ async function unpinBookmark(id: string) {
 
 <template>
   <ContentNavigation ref="navigation" v-model:detail="detail" label="系统设置分类" back-label="返回设置分类"
-    :hide-back="section === 'plugins' && !!pluginTarget"
+    :hide-back="(section === 'plugins' && !!pluginTarget) || (section === 'widgets' && !!current)"
     @detail-visible="detailVisible = $event">
     <template #navigation="{ split }">
-      <h3 v-if="!split">系统设置</h3>
+
       <label>查找设置<input v-model="categoryQuery" class="workspace-field" type="search" /></label>
       <ul class="content-nav-list settings-categories">
         <li v-for="{ id, icon, color } in matches" :key="id">
@@ -184,12 +211,14 @@ async function unpinBookmark(id: string) {
           </button>
         </li>
       </ul>
-      <p v-if="!matches.length" class="workspace-note" role="status">没有匹配的设置。</p>
+      <button v-for="app in results" :key="app.pluginId" type="button" class="content-nav-item"
+        @click="section = 'plugins'; openPlugin(app.pluginId); navigation?.open($event,true)">{{ app.pluginName }}设置</button>
+      <p v-if="!matches.length && !results.length" class="workspace-note" role="status">没有匹配的设置。</p>
     </template>
 
     <div class="settings-main">
       <button v-if="section === 'plugins' && pluginTarget" class="secondary-button settings-plugin-back"
-        type="button" @click="backToPlugins"><ChevronLeft :size="18" aria-hidden="true" /> 返回插件</button>
+        type="button" @click="backToPlugins"><ChevronLeft :size="18" aria-hidden="true" /> 返回应用</button>
       <h3 id="settings-page-heading" :key="pluginTarget ?? section" data-content-heading tabindex="-1">
         {{ pluginTarget ? (selectedPlugin ? selectedPlugin.pluginName + '设置' : '插件设置') : settingsSections[section] }}
       </h3>
@@ -223,7 +252,9 @@ async function unpinBookmark(id: string) {
         <p v-if="workspace.layoutError" class="error-note" role="alert">{{ workspace.layoutError }}</p>
         <p v-if="!dockPins.length" class="workspace-note">可从全部程序的更多菜单固定应用。</p>
         <ul v-else class="app-list">
-          <li v-for="({ pin, app }, index) in dockPins" :key="app.key" class="app-list-row">
+          <li v-for="({ pin, app }, index) in dockPins" :key="app.key" class="app-list-row"
+            draggable="true" @dragstart="draggingPin = index" @dragend="draggingPin = undefined"
+            @dragover.prevent @drop.prevent="reorder(index)">
             <AppIcon :icon="app.icon" :art="app.art" />
             <strong class="row-copy">{{ app.label }}</strong>
             <button class="icon-button" type="button" :disabled="index === 0"
@@ -248,6 +279,10 @@ async function unpinBookmark(id: string) {
       </template>
       <template v-else-if="section === 'plugins'">
         <section v-if="selectedPlugin" class="settings-plugin-details" aria-labelledby="settings-page-heading">
+          <div class="settings-options">
+            <SettingsSwitch :label="'启用' + selectedPlugin.pluginName" :checked="available.has(selectedPlugin.pluginId)" :disabled="!!pending"
+              @change="switchPlugin(selectedPlugin.pluginId,selectedPlugin.pluginName)" />
+          </div>
           <SystemPluginPreferences v-if="!selectedInstallation" :key="selectedPlugin.pluginId" :plugin-id="selectedPlugin.pluginId" />
           <template v-else>
             <section class="settings-group" aria-labelledby="plugin-info-heading">
@@ -297,9 +332,7 @@ async function unpinBookmark(id: string) {
             <div class="plugin-actions">
               <button class="secondary-button" type="button" :aria-label="app.pluginName + '设置'"
                 :data-plugin-settings="app.pluginId" @click="openPlugin(app.pluginId)">设置</button>
-              <button class="secondary-button" type="button" :disabled="!!pending"
-                :aria-label="(available.has(app.pluginId) ? '停用' : '启用') + app.pluginName"
-                @click="switchPlugin(app.pluginId, app.pluginName)">{{ available.has(app.pluginId) ? '停用' : '启用' }}</button>
+
             </div>
           </li>
         </ul>
@@ -308,16 +341,28 @@ async function unpinBookmark(id: string) {
         </template>
       </template>
       <template v-else-if="section === 'widgets'">
-        <WidgetLibrary heading :pages="desktop.pages" :page-id="desktop.activePageId" :busy="widgetBusy" @add="addWidget" />
-        <h4 v-if="widgetInstances.length">已放置的小组件</h4>
-        <ul v-if="widgetInstances.length" class="app-list">
-          <li v-for="{ item, widget, pageId, pageNumber } in widgetInstances" :key="item.id" class="app-list-row">
-            <LayoutGrid :size="18" aria-hidden="true" />
-            <span class="row-copy">{{ widget.label }} · 第 {{ pageNumber }} 页</span>
-            <button class="secondary-button" type="button"
-              @click="editDesktop?.({ pageId, itemId: item.id }, $event.currentTarget as HTMLElement)">配置</button>
+        <section v-if="current" class="instance-detail">
+          <button class="secondary-button" @click="widgetTarget = undefined">‹ 全部小组件</button>
+          <h4>{{ current.widget.label }} · 第 {{ current.pageNumber }} 页</h4>
+          <div inert class="widget-library-preview" :style="{ '--span-x': desktopSizes[current.item.size].columns, '--span-y': desktopSizes[current.item.size].rows }">
+            <DesktopWidget :entry="current.item.key" :options="current.item.options" :size="current.item.size" :visible="available.has(current.widget.pluginId)"/>
+          </div>
+          <fieldset :disabled="widgetBusy" class="widget-library-fields">
+            <WidgetOptionsFields :model-value="current.item.options ?? {}" :entry="current.item.key"
+              @update:model-value="changeOptions(current.item.id, $event)" />
+          </fieldset>
+          <button class="secondary-button" @click="section = 'plugins'; openPlugin(current.widget.pluginId)">查看应用设置</button>
+        </section>
+        <ul v-else-if="widgetInstances.length" class="app-list">
+          <li v-for="{ item, widget, pageNumber } in widgetInstances" :key="item.id">
+            <button class="settings-option settings-link" @click="widgetTarget = item.id; saved = ''">
+              <span>{{ widget.label }} · 第 {{ pageNumber }} 页</span>
+              <span>第 {{ item[compact ? 'mobile' : 'desktop'].y + 1 }} 行 {{ item[compact ? 'mobile' : 'desktop'].x + 1 }} 列 <ChevronRight :size="15"/></span>
+            </button>
           </li>
         </ul>
+        <p v-else class="workspace-note">桌面上还没有小组件。</p>
+        <button v-if="!current" class="secondary-button" @click="editDesktop?.()">添加小组件</button>
       </template>
       <BackupPanel v-else />
     </div>

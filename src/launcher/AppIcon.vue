@@ -1,29 +1,35 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { Package } from 'lucide-vue-next'
-import sprite from '../../docs/assets/onestep-system-icons.svg?url'
+import { BookOpen, Clock, CloudSun, Folder, History, LayoutGrid, Package, Quote, Search, Settings, Store } from 'lucide-vue-next'
 import { appearanceKey } from './appearance'
 import type { AppIcon } from './contract'
+import { systemIcon } from './systemIcon'
 
 const props = defineProps<{ icon: AppIcon; art?: Blob }>()
 const theme = inject(appearanceKey)
-const names: Record<Exclude<AppIcon, 'package'>, string> = {
-  launcher: 'grid', settings: 'settings', search: 'search', bookmarks: 'bookmark', weather: 'weather',
-  clock: 'clock', quote: 'quote', recent: 'recent', market: 'market', 'developer-docs': 'code',
+const glyphs = {
+  launcher: LayoutGrid, settings: Settings, bookmarks: Folder, 'developer-docs': BookOpen,
+  weather: CloudSun, search: Search, market: Store, clock: Clock, package: Package, quote: Quote, recent: History,
 }
-const symbol = computed(() => props.icon === 'package' ? '' : sprite + '#onestep-' + names[props.icon] + '-' + (theme?.value ?? 'light'))
-const src = ref('')
+const custom = ref('')
+const failed = ref('')
+const image = computed(() => custom.value || systemIcon(props.icon, theme?.value ?? 'light'))
+const hasImage = computed(() => !!image.value && image.value !== failed.value)
 watch(() => props.art, (blob, _, cleanup) => {
-  src.value = blob ? URL.createObjectURL(blob) : ''
-  const url = src.value
+  const url = blob ? URL.createObjectURL(blob) : ''
+  custom.value = url
   if (url) cleanup(() => URL.revokeObjectURL(url))
 }, { immediate: true })
 </script>
 
 <template>
-  <span class="app-icon" :class="{ 'app-icon--art': src || symbol }" aria-hidden="true">
-    <img v-if="src" :src="src" alt="" @error="src = ''" />
-    <svg v-else-if="symbol" viewBox="0 0 180 180" focusable="false"><use :href="symbol" /></svg>
-    <Package v-else :stroke-width="1.8" />
+  <span class="app-icon" :class="{ 'app-icon--art': hasImage }" :data-icon="icon" aria-hidden="true">
+    <img v-if="hasImage" :key="image" :src="image" alt="" draggable="false"
+      @error="failed = ($event.currentTarget as HTMLImageElement).src" />
+    <component :is="glyphs[icon] || Package" v-else :stroke-width="1.9" />
   </span>
 </template>
+<style scoped>
+.app-icon[data-icon="quote"]:not(.app-icon--art) {background:linear-gradient(160deg,#f29757,#b74321)}
+.app-icon[data-icon="recent"]:not(.app-icon--art) {background:linear-gradient(155deg,#22868c,#0b4356)}
+</style>

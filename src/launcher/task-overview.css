@@ -40,10 +40,8 @@
 .task-back:has(span) { min-width: 126px; }
 .task-overview-footer { display: grid; place-items: center; }
 .task-bulk-close {
-  min-width: 176px; min-height: 53px; font-weight: 660; border-width: 2px;
+  min-width: 144px; min-height: 44px; font-weight: 550; border-width: 1px;
 }
-.task-bulk-close:not(:disabled) { background: linear-gradient(#337bd0, #1d56a2); border-color: #b7d8ff; }
-.task-bulk-close:not(:disabled):hover { background: linear-gradient(#3b86dc, #225fb0); }
 
 .task-overview-body {
   min-width: 0;

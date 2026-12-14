@@ -33,7 +33,7 @@ function system(
 
 export const localPlugins = [
   system('search', '网页搜索', '使用常用搜索引擎', 'search', ['网页', '搜索', 'search'],
-    () => import('@/plugins/system/SearchView.vue')),
+    () => import('@/plugins/system/SearchView.vue'), () => import('./SearchCard.vue')),
   system('bookmarks', '收藏夹', '整理常用网站和链接', 'bookmarks', ['书签', '链接', 'bookmarks'],
     () => import('@/components/Collect/index.vue'), () => import('./BookmarkShortcut.vue')),
   system('weather', '天气', '查询城市实况', 'weather', ['气温', 'weather'],

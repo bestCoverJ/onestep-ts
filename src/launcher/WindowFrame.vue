@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { usePreferredReducedMotion } from '@vueuse/core'
-import { ChevronLeft, Grip, Maximize2, Minimize2, Minus, X } from 'lucide-vue-next'
+import { ChevronLeft, Maximize2, Minimize2, Minus, X } from 'lucide-vue-next'
+import { canSplitWindow, fitWindow, windowPreset, windowPresets } from './windowGeometry'
 import AppIcon from './AppIcon.vue'
-import { compactWindowKey } from './contract'
+import { compactWindowKey, sessionKey } from './contract'
 import type { AppIcon as IconName, TaskPreview, WindowSize } from './contract'
 import type { WorkspaceWindow } from './workspace'
 import { surfaceVisibility, useSurfaceVisibility } from '@/plugins/visibility'
@@ -17,11 +18,11 @@ const props = defineProps<{
   compact: boolean
   layer: number
   visible: boolean
-  navigationSize?: WindowSize
 }>()
 const parentVisible = useSurfaceVisibility()
 const reducedMotion = usePreferredReducedMotion()
 provide(surfaceVisibility, computed(() => props.visible && parentVisible.value))
+provide(sessionKey, props.windowState)
 provide(compactWindowKey, computed(() => props.compact))
 const emit = defineEmits<{
   focus: []
@@ -36,11 +37,34 @@ const emit = defineEmits<{
 const floating = computed(() => props.compact && props.windowState.floating)
 const maximized = computed(() => !props.compact && props.windowState.maximized)
 const position = computed(() => floating.value ? props.windowState.floatPosition : props.windowState)
-const size = computed(() => props.windowState.size ?? props.navigationSize ?? { width: 680, height: 495 })
+const preset = computed(() => windowPreset(props.windowState.key))
+const minimum = computed(() => {
+  const base = preset.value.minimum
+  // Keep at least one suggestion visible after a manual resize.
+  const height = Math.min(props.windowState.contentHeight ?? 0, 232)
+  return height > base.height ? { ...base, height } : base
+})
+const size = computed(() => {
+  const initial = preset.value.initial
+  const target = props.windowState.size ?? { ...initial, height: props.windowState.contentHeight ?? initial.height }
+  return fitWindow(target, minimum.value)
+})
 const frame = ref<HTMLElement>()
 const content = ref<HTMLElement>()
 let lastFocus: HTMLElement | undefined
-let drag: { id: number; x: number; y: number } | undefined
+let drag: { id: number; x: number; y: number; start: {x:number; y:number} } | undefined
+const snap = ref<'left'|'right'>()
+let restore: {x:number; y:number; size: WindowSize} | undefined
+function escapeDrag(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !drag) return
+  e.preventDefault()
+  e.stopPropagation()
+  emit('move',drag.start)
+  drag = undefined
+  snap.value = undefined
+  window.removeEventListener('keydown',escapeDrag,true)
+}
+onBeforeUnmount(() => window.removeEventListener('keydown',escapeDrag,true))
 let resizeDrag: { id: number; x: number; y: number; width: number; height: number } | undefined
 let geometryMotion: Animation | undefined
 let geometryVersion = 0
@@ -90,7 +114,9 @@ function startDrag(event: PointerEvent) {
   if (event.target instanceof Element && event.target.closest('button')) return
   if (!(event.currentTarget instanceof HTMLElement)) return
   stopGeometryMotion()
+  window.addEventListener('keydown',escapeDrag,true)
   drag = {
+    start: { x:frame.value.offsetLeft,y:frame.value.offsetTop },
     id: event.pointerId,
     x: event.clientX - frame.value.offsetLeft,
     y: event.clientY - frame.value.offsetTop,
@@ -101,6 +127,8 @@ function startDrag(event: PointerEvent) {
 function dragWindow(event: PointerEvent) {
   if (!drag || drag.id !== event.pointerId || !frame.value?.offsetParent) return
   const area = frame.value.offsetParent
+  const canSnap = !props.compact && canSplitWindow({ width: area.clientWidth, height: area.clientHeight }, minimum.value)
+  snap.value = !canSnap ? undefined : event.clientX <= 18 ? 'left' : event.clientX >= innerWidth - 18 ? 'right' : undefined
   const maxX = Math.max(8, area.clientWidth - frame.value.offsetWidth - 8)
   const maxY = Math.max(8, area.clientHeight - frame.value.offsetHeight - 8)
   emit('move', {
@@ -110,7 +138,21 @@ function dragWindow(event: PointerEvent) {
 }
 
 function stopDrag(event: PointerEvent) {
-  if (drag?.id === event.pointerId) drag = undefined
+  if (drag?.id !== event.pointerId) return
+  const area = frame.value?.offsetParent
+  if (event.type !== 'pointerup') emit('move',drag.start)
+  else if (area && snap.value) {
+    restore ??= { ...drag.start, size:size.value }
+    const width = (area.clientWidth - 24)/2
+    emit('resize',{ width, height:area.clientHeight-16 })
+    emit('move',{x:snap.value === 'left' ? 8 : 16+width, y:8})
+  } else if (restore) {
+    emit('resize',restore.size)
+    restore = undefined
+  }
+  drag = undefined
+  snap.value = undefined
+  window.removeEventListener('keydown',escapeDrag,true)
 }
 
 function resizeTo(width: number, height: number) {
@@ -119,10 +161,8 @@ function resizeTo(width: number, height: number) {
   if (!node || !area) return
   const maxWidth = area.clientWidth - node.offsetLeft - 8
   const maxHeight = area.clientHeight - node.offsetTop - 8
-  emit('resize', {
-    width: Math.min(maxWidth, Math.max(280, width)),
-    height: Math.min(maxHeight, Math.max(240, height)),
-  })
+  restore = undefined
+  emit('resize', fitWindow({ width, height }, minimum.value, { width: maxWidth, height: maxHeight }))
 }
 
 function startResize(event: PointerEvent) {
@@ -161,11 +201,14 @@ function focus() {
 }
 
 function readPreview(): TaskPreview {
+  if (props.windowState.dirty) return { heading: '有未保存的内容', lines: [] }
+  const summary = content.value?.querySelector<HTMLElement>('[data-summary]')?.dataset.summary
+  if (summary) return { heading: summary, lines: [] }
   const heading = content.value?.querySelector('h3')?.textContent?.trim() ?? ''
   const elements = content.value?.querySelectorAll('h4, .app-list-row .row-copy strong, .workspace-note, .empty-bookmarks p, [role="status"]')
   const lines = [...new Set(Array.from(elements ?? [], (element) =>
     (element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean))].slice(0, 5)
-  return { heading, lines }
+  return { heading: heading === props.label ? '' : heading, lines: lines.filter(line => line !== props.label && line !== heading).slice(0,2) }
 }
 
 defineExpose({ focus, readPreview, animateMode })
@@ -177,7 +220,7 @@ defineExpose({ focus, readPreview, animateMode })
     class="app-window"
     :inert="!visible"
     :data-minimized="windowState.minimized"
-    :class="{ 'app-window--active': active, 'app-window--maximized': maximized, 'app-window--navigation': navigationSize,
+    :class="{ 'app-window--active': active, 'app-window--maximized': maximized, 'app-window--navigation': windowPresets[windowState.key],
       'app-window--floating': floating }"
     :style="{ '--window-x': (position?.x ?? 12) + 'px', '--window-y': (position?.y ?? 12) + 'px',
       '--window-target-width': size.width + 'px', '--window-target-height': size.height + 'px', zIndex: layer }"
@@ -187,8 +230,10 @@ defineExpose({ focus, readPreview, animateMode })
     @pointerdown="emit('focus')"
     @focusin="rememberFocus"
   >
+    <Teleport to=".window-layer"><div v-if="snap" class="window-snap" :style="{left: snap === 'left' ? '8px' : 'calc(50% + 4px)'}"></div></Teleport>
     <header
       class="window-bar"
+      @dblclick="!compact && !($event.target as Element).closest('button') && emit('maximize')"
       @pointerdown="startDrag"
       @pointermove="dragWindow"
       @pointerup="stopDrag"
@@ -203,7 +248,7 @@ defineExpose({ focus, readPreview, animateMode })
         @click="emit('back')"
       ><ChevronLeft :size="21" /></button>
       <AppIcon :icon="icon" :art="art" />
-      <h2>{{ floating ? '浮窗' : label }}</h2>
+      <h2>{{ label }}</h2>
       <div class="window-controls">
         <button
           v-if="!compact || floating"
@@ -228,11 +273,13 @@ defineExpose({ focus, readPreview, animateMode })
       </div>
     </header>
     <div ref="content" class="window-content"><slot /></div>
-    <button v-if="navigationSize && !compact && !maximized" type="button" class="window-resize"
+    <button v-if="!compact && !maximized" type="button" class="window-resize"
       :aria-label="'调整' + label + '窗口大小'" aria-description="使用方向键调整，按住 Shift 可逐像素调整"
       @keydown="resizeByKey" @pointerdown.stop="startResize" @pointermove="resizeWindow"
       @pointerup="stopResize" @pointercancel="stopResize" @lostpointercapture="stopResize">
-      <Grip :size="15" aria-hidden="true" />
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M2 13 13 2M8 13l5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </svg>
     </button>
   </section>
 </template>

@@ -1,7 +1,7 @@
 export const settingsSections = {
   appearance: '外观与壁纸',
   desktop: '桌面与 Dock',
-  plugins: '插件',
+  plugins: '应用',
   widgets: '小组件',
   backup: '数据与备份',
 } as const
@@ -10,6 +10,7 @@ export type SettingsSection = keyof typeof settingsSections
 export interface SettingsTarget {
   section: SettingsSection
   pluginId?: string
+  itemId?: string
 }
 
 export function settingsFromQuery(section: unknown, pluginId: unknown): SettingsTarget | undefined {

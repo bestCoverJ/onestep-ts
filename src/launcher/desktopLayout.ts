@@ -19,7 +19,7 @@ export const desktopSizes = {
 export type DesktopSize = keyof typeof desktopSizes
 export type DesktopViewport = keyof typeof desktopColumns
 export type DesktopCell = { x: number; y: number }
-export type WidgetOptions = { clock12?: boolean; city?: City; limit?: number }
+export type WidgetOptions = { clockFace?: 'analog' | 'digital'; group?: string; clock12?: boolean; city?: City; limit?: number }
 
 export interface DesktopItem {
   id: string
@@ -44,11 +44,15 @@ export function widgetType(key: string) {
   if (key === 'onestep.weather:shortcut') return 'weather'
   if (key === 'onestep.quote:shortcut') return 'quote'
   if (key === 'onestep.recent:shortcut') return 'recent'
+  if (key === 'onestep.search:shortcut') return 'search'
+  if (key === 'onestep.bookmarks:shortcut') return 'bookmarks'
   return 'generic'
 }
 
 export function widgetSizes(key: string): DesktopSize[] {
   switch (widgetType(key)) {
+    case 'search':
+    case 'bookmarks': return ['wide', 'square', 'tile']
     case 'clock':
     case 'weather': return ['square', 'wide']
     case 'quote': return ['strip', 'wide']
@@ -75,12 +79,16 @@ export function widgetOptions(key: string, value: unknown): WidgetOptions {
   const data = object(value)
   const type = widgetType(key)
   for (const name of Object.keys(data)) {
-    if ((name === 'clock12' && type === 'clock' && typeof data.clock12 === 'boolean')
+    if ((name === 'clockFace' && type === 'clock' && (data.clockFace === 'analog' || data.clockFace === 'digital'))
+      || (name === 'group' && type === 'bookmarks' && typeof data.group === 'string' && data.group.length <= 256)
+      || (name === 'clock12' && type === 'clock' && typeof data.clock12 === 'boolean')
       || (name === 'city' && type === 'weather' && validCity(data.city))
       || (name === 'limit' && type === 'recent' && (data.limit === 1 || data.limit === 2 || data.limit === 3))) continue
     throw new Error('小组件实例选项无效。')
   }
   const options: WidgetOptions = {}
+  if (typeof data.group === 'string') options.group = data.group
+  if (data.clockFace === 'analog' || data.clockFace === 'digital') options.clockFace = data.clockFace
   if (typeof data.clock12 === 'boolean') options.clock12 = data.clock12
   if (validCity(data.city)) options.city = { label: data.city.label, latitude: data.city.latitude, longitude: data.city.longitude }
   if (typeof data.limit === 'number') options.limit = data.limit

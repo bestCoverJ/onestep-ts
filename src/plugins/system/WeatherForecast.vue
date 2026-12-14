@@ -35,7 +35,7 @@ const temperature = (value: number) => Math.round(props.unit === 'fahrenheit' ? 
     <div v-if="forecast.hourly.length" class="weather-hours">
       <h4 v-if="detailed">逐小时预报</h4>
       <ul>
-        <li v-for="(hour, index) in forecast.hourly" :key="hour.time">
+        <li v-for="(hour, index) in forecast.hourly.slice(0,6)" :key="hour.time">
           <span>{{ index === 0 ? '现在' : hour.time.slice(11, 16) }}</span>
           <component :is="icons[hour.sky]" class="weather-glyph" :data-sky="hour.sky" :aria-label="hour.label" role="img" />
           <strong>{{ temperature(hour.temperature) }}</strong>

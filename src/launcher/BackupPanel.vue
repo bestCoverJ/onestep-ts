@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { nextTick, ref, shallowRef } from 'vue'
+import { useBookmarks } from '@/plugins/bookmarkStore'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { backupLimit, createBackup, readBackup, restoreBackup } from '@/plugins/backup'
 import type { WorkspaceBackup } from '@/plugins/backup'
 import { useWorkspace } from './workspace'
 
 const workspace = useWorkspace()
 const preview = shallowRef<WorkspaceBackup>()
+const bookmarks = useBookmarks()
+const missing = computed(() => preview.value?.layout.desktop.pages.flatMap(page => page.items)
+  .filter(item => item.kind === 'widget' && !workspace.allWidgets.some(widget => widget.key === item.key)) ?? [])
 const fileInput = ref<HTMLInputElement>()
 const previewHeading = ref<HTMLElement>()
 const feedback = ref<HTMLElement>()
@@ -104,6 +108,9 @@ async function restore() {
       <p>备份含 {{ preview.bookmarks.length }} 条收藏、{{ preview.layout.desktop.pages.length }} 页桌面、
         {{ preview.layout.desktop.pages.reduce((count, page) => count + page.items.length, 0) }} 个桌面项目、
         {{ preview.layout.pins.length }} 个 Dock 固定位置和系统设置。</p>
+      <p>当前有 {{ bookmarks.rows.length }} 条收藏、{{ workspace.preferences.desktop.pages.length }} 页桌面、
+        {{ workspace.preferences.desktop.pages.reduce((n,p) => n+p.items.length,0) }} 个桌面项目、{{ workspace.preferences.pins.length }} 个固定位置。</p>
+      <p v-if="missing.length">本机缺少 {{ missing.length }} 张卡片所需的插件。{{ [...new Set(missing.map(row => row.key.split(':')[0]))].join('、') }}</p>
       <p>恢复会替换当前工作区的这些内容。</p>
       <div class="plugin-actions">
         <button class="primary-button" type="button" :disabled="busy" @click="restore">确认恢复</button>

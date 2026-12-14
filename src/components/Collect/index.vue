@@ -10,7 +10,8 @@ import {
 } from 'reka-ui'
 import { ArrowDown, ArrowUp, ArrowUpRight, Bookmark, ChevronRight, Ellipsis, Folder, Link, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-vue-next'
 import ContentNavigation from '@/launcher/ContentNavigation.vue'
-import PluginSettingsButton from '@/launcher/PluginSettingsButton.vue'
+import { sessionKey } from '@/launcher/contract'
+import { openDesktopEditorKey } from '@/launcher/desktopNavigation'
 import { compactWindowKey } from '@/launcher/contract'
 import { appearanceKey } from '@/launcher/appearance'
 import { useBookmarks } from '@/plugins/bookmarkStore'
@@ -32,6 +33,7 @@ const theme = inject(appearanceKey, ref('light'))
 const isDark = computed(() => theme.value === 'dark')
 const themeOverrides = computed(() => ({
   common: {
+    fontFamily: 'var(--onestep-font)',
     primaryColor: isDark.value ? '#98d1f1' : '#245687',
     primaryColorHover: isDark.value ? '#b5e0f7' : '#346b9f',
     primaryColorPressed: isDark.value ? '#78b9e0' : '#204972',
@@ -85,7 +87,24 @@ let continuedTab = false
 let press: { id: number; x: number; y: number; startedAt: number } | undefined
 let heldLink: { id: string; until: number } | undefined
 
+const session = inject(sessionKey)
+const addCard = inject(openDesktopEditorKey)
+watch(() => session?.target, target => {
+  if (!session || !target) return
+  session.target = undefined
+  if (formOpen.value) { detailOpen.value = true; return }
+  groupFilter.value = target.group ?? null
+  detailOpen.value = true
+  query.value = ''
+  void nextTick(() => navigation.value?.open(undefined,true))
+}, { immediate:true })
+watch([ready, groupNames], ([loaded,names]) => {
+  if (loaded && names.length <= 1 && groupFilter.value === null) detailOpen.value = true
+}, {immediate:true})
+watch(formOpen, value => { if (session) session.dirty = value })
 function selectGroup(group: string | null, event: MouseEvent) {
+  if (formOpen.value && (saving.value || !window.confirm('放弃修改并切换分组？'))) return
+  formOpen.value = false
   const changed = groupFilter.value !== group
   groupFilter.value = group
   navigation.value?.open(event, changed)
@@ -212,20 +231,18 @@ function startEdit(row?: BookmarkRecord) {
   invalidField.value = undefined
   form.value = { name: row?.name ?? '', url: row?.url ?? '', group: row?.group ?? groupFilter.value ?? '' }
   formOpen.value = true
+  navigation.value?.setPageScroll(0)
+  focusField(nameId)
 }
 
 function focusField(id: string) {
   void nextTick(() => document.getElementById(id)?.focus())
 }
 
-function editInitialFocus(event: Event) {
-  event.preventDefault()
-  focusField(nameId)
-}
-
-function closeEditFocus(event: Event) {
-  event.preventDefault()
-  returnTo(dialogReturn, true)
+function cancelForm() {
+  if (saving.value) return
+  formOpen.value = false
+  returnTo(dialogReturn,true)
 }
 
 function unchanged(snapshot: BookmarkRecord, current: BookmarkRecord | undefined) {
@@ -258,6 +275,7 @@ async function saveForm() {
     })
     if (snapshot && groupFilter.value !== null) groupFilter.value = group
     formOpen.value = false
+    returnTo(dialogReturn,true)
   } catch (cause) {
     formError.value = message(cause)
     focusField(nameId)
@@ -357,18 +375,42 @@ function rowAction(row: BookmarkRecord, action: RowAction) {
             </button>
           </li>
         </ul>
-        <PluginSettingsButton plugin-id="onestep.bookmarks" />
+
       </template>
 
-      <div ref="panel" class="workspace-app bookmark-list-page">
+      <div v-if="formOpen" class="workspace-app" @keydown.esc.stop="cancelForm">
+        <h3>{{ editing ? '编辑链接' : '添加链接' }}</h3>
+          <NForm class="bookmark-form" :model="form" @submit.prevent="saveForm">
+            <NFormItem label="链接名称" path="name" :show-feedback="false" :validation-status="invalidField === 'name' ? 'error' : undefined">
+              <NInput v-model:value="form.name" :disabled="saving" :maxlength="300"
+                :input-props="{ id: nameId, 'aria-label': '链接名称', 'aria-invalid': invalidField === 'name' }" />
+            </NFormItem>
+            <NFormItem label="网址" path="url" :show-feedback="false" :validation-status="invalidField === 'url' ? 'error' : undefined">
+              <NInput v-model:value="form.url" :disabled="saving" :maxlength="4096" placeholder="https://"
+                :input-props="{ id: urlId, 'aria-label': '网址', 'aria-invalid': invalidField === 'url', inputmode: 'url' }" />
+            </NFormItem>
+            <NFormItem label="分组名称" path="group" :show-feedback="false">
+              <NInput v-model:value="form.group" :disabled="saving" :maxlength="80" placeholder="留空时归入未分组"
+                :input-props="{ 'aria-label': '分组名称' }" />
+            </NFormItem>
+            <p v-if="formError" class="error-note" role="alert">{{ formError }}</p>
+            <div class="dialog-actions">
+              <button class="secondary-button" type="button" :disabled="saving" @click="cancelForm">取消</button>
+              <button class="primary-button" type="submit" :disabled="saving">保存</button>
+            </div>
+          </NForm>
+      </div>
+      <div v-show="!formOpen" ref="panel" class="workspace-app bookmark-list-page">
         <header class="app-content-heading">
-          <span class="content-heading-icon"><Bookmark :size="22" aria-hidden="true" /></span>
-          <div><h3 data-content-heading tabindex="-1">{{ groupTitle }}</h3><p>{{ rows.length }} 条链接</p></div>
+
+          <div><h3 data-content-heading tabindex="-1">{{ groupTitle }}</h3><p>{{ rows.length }} 条链接 · OneStep 本地</p></div>
+          <button v-if="groupFilter !== null && rows.length" type="button" class="secondary-button"
+            @click="addCard?.({group:groupFilter ?? undefined})">添加小组件</button>
           <button ref="addButton" class="primary-button" type="button" :disabled="!ready" @click="startEdit()">
             <Plus :size="17" aria-hidden="true" /> 添加链接
           </button>
         </header>
-        <label class="plugin-field-label bookmark-search">查找收藏
+        <label v-if="storedRows.length" class="plugin-field-label bookmark-search">查找收藏
           <input v-model="query" type="search" class="workspace-field" />
         </label>
         <div v-if="storageError" class="plugin-actions">
@@ -379,6 +421,7 @@ function rowAction(row: BookmarkRecord, action: RowAction) {
         <div v-if="!rows.length && ready" class="empty-bookmarks">
           <Link :size="29" aria-hidden="true" />
           <p>{{ query.trim() ? '没有匹配的收藏' : '还没有收藏链接' }}</p>
+          <button v-if="query" type="button" class="secondary-button" @click="query = ''">清除搜索</button>
         </div>
 
         <ul v-if="rows.length" class="app-list">
@@ -453,35 +496,7 @@ function rowAction(row: BookmarkRecord, action: RowAction) {
       </DialogPortal>
     </DialogRoot>
 
-    <DialogRoot :open="formOpen" @update:open="!$event && !saving && (formOpen = false)">
-      <DialogPortal to="#workspace-portals">
-        <DialogOverlay class="dialog-overlay" />
-        <DialogContent class="confirm-dialog bookmark-editor" :aria-describedby="undefined"
-          @open-auto-focus="editInitialFocus" @close-auto-focus="closeEditFocus"
-          @escape-key-down="preventWhileSaving" @pointer-down-outside="preventWhileSaving">
-          <DialogTitle>{{ editing ? '编辑链接' : '添加链接' }}</DialogTitle>
-          <NForm class="bookmark-form" :model="form" @submit.prevent="saveForm">
-            <NFormItem label="链接名称" path="name" :show-feedback="false" :validation-status="invalidField === 'name' ? 'error' : undefined">
-              <NInput v-model:value="form.name" :disabled="saving" :maxlength="300"
-                :input-props="{ id: nameId, 'aria-label': '链接名称', 'aria-invalid': invalidField === 'name' }" />
-            </NFormItem>
-            <NFormItem label="网址" path="url" :show-feedback="false" :validation-status="invalidField === 'url' ? 'error' : undefined">
-              <NInput v-model:value="form.url" :disabled="saving" :maxlength="4096" placeholder="https://"
-                :input-props="{ id: urlId, 'aria-label': '网址', 'aria-invalid': invalidField === 'url', inputmode: 'url' }" />
-            </NFormItem>
-            <NFormItem label="分组名称" path="group" :show-feedback="false">
-              <NInput v-model:value="form.group" :disabled="saving" :maxlength="80" placeholder="留空时归入未分组"
-                :input-props="{ 'aria-label': '分组名称' }" />
-            </NFormItem>
-            <p v-if="formError" class="error-note" role="alert">{{ formError }}</p>
-            <div class="dialog-actions">
-              <DialogClose class="secondary-button" type="button" :disabled="saving">取消</DialogClose>
-              <button class="primary-button" type="submit" :disabled="saving">保存</button>
-            </div>
-          </NForm>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
+
 
     <AlertDialogRoot :open="!!deleteTarget" @update:open="!$event && !saving && (deleteTarget = undefined)">
       <AlertDialogPortal to="#workspace-portals">

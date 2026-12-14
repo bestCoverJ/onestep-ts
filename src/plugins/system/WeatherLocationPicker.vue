@@ -6,7 +6,7 @@ import type { City } from '../settings'
 import { useSurfaceVisibility } from '../visibility'
 import { findCities } from './weather'
 
-const props = defineProps<{ locations: City[]; disabled: boolean }>()
+const props = defineProps<{ locations: City[]; disabled: boolean; temporary?: boolean }>()
 const emit = defineEmits<{ add: [city: City] }>()
 const visible = useSurfaceVisibility()
 const query = ref('')
@@ -55,7 +55,7 @@ onScopeDispose(() => request?.abort())
 
 <template>
   <section class="settings-group" :aria-labelledby="heading">
-    <h4 :id="heading" class="settings-group-title">添加地点</h4>
+    <h4 :id="heading" class="settings-group-title">{{ temporary ? '临时查看' : '添加地点' }}</h4>
     <div class="settings-options">
       <form class="settings-option settings-option--search" @submit.prevent="searchCities">
         <div class="settings-search-field">
@@ -71,9 +71,9 @@ onScopeDispose(() => request?.abort())
           <span v-if="saved.has(cityKey(place))" class="settings-value settings-item-status">
             <Check :size="16" aria-hidden="true" /> 已添加
           </span>
-          <button v-else class="icon-button settings-row-action" type="button" :aria-label="'添加' + place.label"
-            title="添加地点" :disabled="disabled" @click="emit('add', place)">
-            <Plus :size="20" aria-hidden="true" />
+          <button v-else class="icon-button settings-row-action" type="button" :aria-label="(temporary ? '查看' : '添加') + place.label"
+            :title="temporary ? '查看天气' : '添加地点'" :disabled="disabled" @click="emit('add', place)">
+            <span v-if="temporary">查看</span><Plus v-else :size="20" aria-hidden="true" />
           </button>
         </li>
       </ul>

@@ -1,8 +1,10 @@
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { fetchJSON, useCachedResource } from './useCachedResource'
 
+// Keep the visible quote available when a card opens its view without persistent storage.
+const lastQuote = shallowRef<{time:number; value:{text:string; source:string; url:string}}>()
 export function useQuote() {
-  return useCachedResource(computed(() => 'quote'), 60 * 60_000, async (signal) => {
+  const resource = useCachedResource(computed(() => 'quote'), 60 * 60_000, async (signal) => {
     const raw = await fetchJSON(new URL('https://v1.hitokoto.cn/?encode=json&max_length=120'), signal) as {
       hitokoto?: string; from?: string; from_who?: string; uuid?: string;
     }
@@ -13,4 +15,8 @@ export function useQuote() {
       ? 'https://hitokoto.cn/?uuid=' + raw.uuid : 'https://hitokoto.cn/'
     return { text: raw.hitokoto, source, url }
   })
+  watch(resource.result, cached => {
+    if (cached && (!lastQuote.value || lastQuote.value.time <= cached.time)) lastQuote.value = cached
+  }, { immediate: true })
+  return { ...resource, result: lastQuote }
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { useDocumentVisibility, useMediaQuery, usePreferredDark } from '@vueuse/core'
-import { AppWindow, ChevronDown, Pencil, Search, X } from 'lucide-vue-next'
+import { AppWindow, ChevronDown, Search, X } from 'lucide-vue-next'
 import AppIcon from '@/launcher/AppIcon.vue'
 import EntryMenu from '@/launcher/EntryMenu.vue'
 import WindowFrame from '@/launcher/WindowFrame.vue'
@@ -14,10 +14,11 @@ import { isUpwardGesture, trackTaskPointer } from '@/launcher/taskGesture'
 import type { WorkspaceWindow } from '@/launcher/workspace'
 import SurfaceBoundary from '@/launcher/SurfaceBoundary.vue'
 import { useRoute } from 'vue-router'
-import type { OpenEntry, OpenInstalledPlugins, OpenSettings, SurfaceKey, TaskPreview, WindowSize } from '@/launcher/contract'
+import type { OpenEntry, OpenInstalledPlugins, OpenSettings, SurfaceKey, TaskPreview } from '@/launcher/contract'
 import { openEntryKey, openInstalledPluginsKey, openSettingsKey } from '@/launcher/contract'
 import { appearanceKey, wallpapers } from '@/launcher/appearance'
-import { bookmarkKey, marketKey, recentKey, settingsKey } from '@/launcher/registry'
+import { windowPreset } from '@/launcher/windowGeometry'
+import { marketKey, recentKey, settingsKey } from '@/launcher/registry'
 import { settingsFromQuery } from '@/launcher/settingsNavigation'
 import { useWorkspace } from '@/launcher/workspace'
 import { useBookmarks } from '@/plugins/bookmarkStore'
@@ -29,11 +30,6 @@ import '@/launcher/workspace-motion.css'
 
 const workspace = useWorkspace()
 const route = useRoute()
-const navigationSizes: Partial<Record<SurfaceKey, WindowSize>> = {
-  [bookmarkKey]: { width: 948, height: 590 },
-  [marketKey]: { width: 948, height: 590 },
-  [settingsKey]: { width: 1080, height: 648 },
-}
 const bookmarks = useBookmarks()
 const compact = useMediaQuery('(max-width: 47.9375rem)')
 const documentVisibility = useDocumentVisibility()
@@ -55,7 +51,8 @@ const overview = ref<{ focus: (control?: 'back' | 'card') => void }>()
 const overviewOpen = ref(false)
 const launcherVisible = computed(() => workspace.launcherFront && !overviewOpen.value)
 const desktop = ref<InstanceType<typeof DesktopWorkspace>>()
-const editingDesktop = ref(false)
+const candidate = ref(0)
+watch(query, () => { candidate.value = 0 })
 const gestureButton = ref<HTMLButtonElement>()
 let overviewOrigin: HTMLElement | undefined
 const previews = ref(new Map<SurfaceKey, TaskPreview>())
@@ -68,7 +65,7 @@ const matchedApps = computed(() => {
   const term = query.value.trim().toLocaleLowerCase()
   return workspace.allApps.filter((app) => !term ||
     [app.label, app.pluginName, app.pluginId, ...(app.keywords ?? [])]
-      .some((text) => text.toLocaleLowerCase().includes(term)))
+      .some((text) => text.toLocaleLowerCase().includes(term))).sort((a,b) => Number(!appByKey.value.has(a.key)) - Number(!appByKey.value.has(b.key)))
 })
 const orderedWindows = computed(() => [...workspace.windows].sort((a, b) => a.order - b.order))
 const frontWindow = computed(() => workspace.windows.find((item) => item.key === workspace.activeKey))
@@ -123,13 +120,15 @@ function focusFrame(key: SurfaceKey) {
   void nextTick(() => frames.get(key)?.focus())
 }
 
-const openEntry: OpenEntry = (key, origin) => {
+const openEntry: OpenEntry = (key, origin, target) => {
   const position = key === settingsKey ? 0 : workspace.windows.length % 4
-  const size = navigationSizes[key] ?? { width: 680, height: 495 }
+  const size = windowPreset(key).initial
   const x = ((stage.value?.clientWidth ?? 760) - size.width) / 2 + position * 38
   const y = ((stage.value?.clientHeight ?? 540) - size.height) / 2 + position * 25
   if (!workspace.open(key, { x: Math.max(8, x), y: Math.max(8, y) })) return
   overviewOpen.value = false
+  const current = workspace.windows.find(item => item.key === key)
+  if (current && target) current.target = target
   const trigger = origin?.closest('.launcher') ? launcherOrigin : origin
   if (trigger) origins.set(key, trigger)
   focusFrame(key)
@@ -163,10 +162,10 @@ const openInstalledPlugins: OpenInstalledPlugins = (pluginId, origin) => {
   openEntry(marketKey, origin)
 }
 provide(openInstalledPluginsKey, openInstalledPlugins)
-const editDesktop: OpenDesktopEditor = (target, origin) => {
+const editDesktop: OpenDesktopEditor = (target) => {
   overviewOpen.value = false
   workspace.showDesktop()
-  void nextTick(() => desktop.value?.begin(target, origin))
+  void nextTick(() => desktop.value?.begin(target))
 }
 provide(openDesktopEditorKey, editDesktop)
 watch(() => [route.query.settings, route.query.plugin], ([section, pluginId]) => {
@@ -180,9 +179,29 @@ function chooseApp(app: (typeof matchedApps.value)[number], origin?: HTMLElement
   else openEntry(app.key, origin)
 }
 
+function findShortcut(event: KeyboardEvent) {
+  if (event.key !== '/' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
+    || workspace.activeKey || workspace.launcherFront || overviewOpen.value || document.querySelector('[aria-modal="true"]')
+    || (event.target as HTMLElement)?.closest('input,textarea,[contenteditable]')) return
+  event.preventDefault()
+  launcherDock.value?.click()
+  void nextTick(() => searchInput.value?.focus())
+}
+onMounted(() => window.addEventListener('keydown', findShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', findShortcut))
+function navigate(event: KeyboardEvent) {
+  if (event.isComposing || !matchedApps.value.length) return
+  const steps: Record<string,number> = { ArrowDown:1, ArrowUp:-1 }
+  if (!Object.hasOwn(steps,event.key)) return
+  event.preventDefault()
+  const count = matchedApps.value.length
+  candidate.value = (candidate.value + steps[event.key] + count) % count
+  launcherGrid.value?.children[candidate.value]?.scrollIntoView({ block:'nearest' })
+}
+
 function searchSubmit() {
-  const match = matchedApps.value[0]
-  if (query.value.trim() && match) chooseApp(match, searchInput.value)
+  const match = matchedApps.value[candidate.value]
+  if (match && appByKey.value.has(match.key)) chooseApp(match, searchInput.value)
 }
 
 function showLauncher(event: MouseEvent) {
@@ -280,12 +299,18 @@ function expandWindow(key: SurfaceKey) {
   focusFrame(key)
 }
 
+function mayClose(keys: SurfaceKey[]) {
+  return !workspace.windows.some(item => keys.includes(item.key) && item.dirty)
+    || window.confirm('有尚未保存的内容。放弃修改并关闭？')
+}
 function closeTask(key: SurfaceKey) {
+  if (!mayClose([key])) return
   workspace.close(key)
   void nextTick(() => overview.value?.focus('card'))
 }
 
 function closeUnretained() {
+  if (!mayClose(workspace.windows.filter(item => !item.retained).map(item => item.key))) return
   workspace.closeUnretained()
   void nextTick(() => overview.value?.focus('card'))
 }
@@ -301,6 +326,7 @@ function showDesktop() {
 }
 
 function closeWindow(key: SurfaceKey) {
+  if (!mayClose([key])) return
   const trigger = origins.get(key)
   origins.delete(key)
   workspace.close(key)
@@ -320,13 +346,13 @@ function minimizeWindow(key: SurfaceKey) {
 <template>
   <main class="workspace" :data-theme="theme" :data-transparency="workspace.preferences.transparency"
     :data-launcher="launcherVisible" :data-front-window="fullScreenOnApp"
-    :data-overview="overviewOpen" :data-desktop-edit="editingDesktop && !workspace.launcherFront && !overviewOpen && !workspace.activeKey"
+    :data-overview="overviewOpen"
     :style="{ '--workspace-wallpaper': 'url(' + wallpaper.url + ')' }"
     @keydown.esc="escapeWorkspace">
     <div ref="stage" class="workspace-stage">
       <DesktopWorkspace ref="desktop" :shown="!overviewOpen" :compact="compact"
         :interactive="!workspace.launcherFront && !overviewOpen && !workspace.activeKey"
-        @find="showLauncher" @editing="editingDesktop = $event" />
+        />
 
       <Transition name="launcher-surface" @before-leave="deactivateSurface">
         <section v-if="launcherVisible" class="launcher" aria-labelledby="launcher-title">
@@ -334,9 +360,6 @@ function minimizeWindow(key: SurfaceKey) {
             <div class="launcher-heading">
               <h1 id="launcher-title">全部程序</h1>
               <div class="launcher-heading-actions">
-                <button class="desktop-search launcher-edit" type="button" @click="editDesktop(undefined, launcherDock)">
-                  <Pencil :size="15" /> 编辑桌面
-                </button>
                 <button ref="launcherClose" class="icon-button launcher-close" type="button" aria-label="收起启动器" @click="hideLauncher">
                   <ChevronDown v-if="compact" :size="22" />
                   <X v-else :size="18" />
@@ -345,21 +368,21 @@ function minimizeWindow(key: SurfaceKey) {
             </div>
             <form class="launcher-search" role="search" @submit.prevent="searchSubmit">
               <Search :size="18" aria-hidden="true" />
-              <input ref="searchInput" v-model="query" aria-label="查找程序" placeholder="查找程序" autocomplete="off" />
+              <input ref="searchInput" @keydown="navigate" v-model="query" aria-label="查找程序" placeholder="查找程序" autocomplete="off" />
               <button v-if="query" class="icon-button" type="button" aria-label="清空查找" @click="query = ''">
                 <X :size="17" />
               </button>
             </form>
             <ul v-if="matchedApps.length" ref="launcherGrid" class="launcher-grid"
               @scroll="launcherScroll = ($event.currentTarget as HTMLElement).scrollTop">
-              <li v-for="app in matchedApps" :key="app.key" class="launcher-tile"
+              <li v-for="(app,index) in matchedApps" :data-candidate="!!query && candidate === index" :key="app.key" class="launcher-tile"
                 :data-disabled="!appByKey.has(app.key)">
                 <button class="tile-open" type="button" :title="app.description"
                   :aria-label="!appByKey.has(app.key) ? app.label + '已停用，打开插件设置' : undefined"
                   @click="chooseApp(app, $event.currentTarget as HTMLElement)">
                   <AppIcon :icon="app.icon" :art="app.art" />
                   <strong>{{ app.label }}</strong>
-                  <small v-if="!appByKey.has(app.key)">已停用</small>
+                  <small v-if="!appByKey.has(app.key)">前往启用</small>
                 </button>
                 <EntryMenu v-if="appByKey.has(app.key) && app.key !== settingsKey"
                   :label="app.label" :pin="{ kind: 'entry', key: app.key }"
@@ -381,7 +404,7 @@ function minimizeWindow(key: SurfaceKey) {
           :ref="(element) => recordFrame(item.key, element)"
           v-show="windowShown(item)"
           :label="app.label" :icon="app.icon" :art="app.art" :window-state="item" :layer="layer + 1"
-          :active="workspace.activeKey === item.key" :compact="compact" :navigation-size="navigationSizes[item.key]"
+          :active="workspace.activeKey === item.key" :compact="compact"
           :visible="windowShown(item)"
           @focus="workspace.focus(item.key)" @move="workspace.move(item.key, $event, compact)" @resize="workspace.resize(item.key, $event)"
           @minimize="minimizeWindow(item.key)" @maximize="expandWindow(item.key)"

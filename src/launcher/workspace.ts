@@ -4,7 +4,7 @@ import { bookmarkKey as bookmarkRecordKey } from '@/plugins/bookmarks'
 import type { BookmarkRecord } from '@/plugins/bookmarks'
 import { emptyDesktop, isSurfaceKey, migrateDesktop, placeDesktopItem, validateDesktop, widgetSizes } from './desktopLayout'
 import type { DesktopItem, DesktopLayout } from './desktopLayout'
-import type { SurfaceKey, WindowSize } from './contract'
+import type { SurfaceKey, WindowSize, EntryTarget } from './contract'
 import type { SettingsTarget } from './settingsNavigation'
 import { localPlugins, registerInstalled, systemApps, systemWidgets } from './registry'
 import { wallpapers } from './appearance'
@@ -18,6 +18,9 @@ interface Point {
 }
 
 export interface WorkspaceWindow extends Point {
+  target?: EntryTarget
+  dirty?: boolean
+  contentHeight?: number
   key: SurfaceKey
   minimized: boolean
   maximized: boolean
@@ -232,7 +235,7 @@ export const useWorkspace = defineStore('workspace', () => {
       const value = validateDesktop(layout)
       const previous = JSON.stringify(validateDesktop(expected))
       await queueLayout((current) => {
-        if (JSON.stringify(current.desktop) !== previous) throw new Error('桌面已在另一个标签页变更，请重新打开编辑。')
+        if (JSON.stringify(current.desktop) !== previous) throw new Error('桌面已在另一个标签页变更，请重新操作。')
         return { ...current, desktop: value }
       }, unpin, repin)
       await refreshLayout()

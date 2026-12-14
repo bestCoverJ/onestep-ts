@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import { openEntryKey } from '@/launcher/contract'
 import { useWidgetOptions } from '@/launcher/widgetContext'
 import { useWorkspace } from '@/launcher/workspace'
 import { useBookmarks } from '../bookmarkStore'
@@ -8,6 +9,7 @@ import { getHistory } from '../history'
 import type { History } from '../history'
 import { useSurfaceVisibility } from '../visibility'
 
+const openEntry = inject(openEntryKey)
 const workspace = useWorkspace()
 const bookmarks = useBookmarks()
 const visible = useSurfaceVisibility()
@@ -36,13 +38,12 @@ watch(visible, (showing, _, cleanup) => {
 }, { immediate: true })
 </script>
 <template>
-  <div class="widget-recent">
-    <strong>最近打开</strong>
-    <ul v-if="rows.length">
-      <li v-for="{ entry, label } in rows" :key="entry.kind + ':' + entry.id">
-        <span>{{ label }}</span><time>{{ formatter.format(entry.openedAt) }}</time>
-      </li>
-    </ul>
-    <small v-else role="status">{{ error || (history ? '暂无记录' : '加载记录…') }}</small>
+  <div class="widget-links">
+    <strong>最近打开<span>›</span></strong>
+    <button v-for="{entry,label} in rows" :key="entry.kind+entry.id" class="widget-row"
+      @click.stop="entry.kind === 'bookmark' ? bookmarks.open(entry.id) : openEntry?.(entry.id,$event.currentTarget as HTMLElement)">
+      <span>{{ label }}</span><time>{{ formatter.format(entry.openedAt) }}</time>
+    </button>
+    <small v-if="!rows.length" role="status">{{ error || (history ? '暂无记录' : '加载记录…') }}</small>
   </div>
 </template>
